@@ -33,18 +33,22 @@ export function SidePanel({ editor }: { editor: Editor | null }) {
     const saved = Number(localStorage.getItem("dg-panel-width"));
     if (saved >= 320 && saved <= 900) requestAnimationFrame(() => setWidth(saved));
   }, []);
-  const startResize = (e: React.PointerEvent) => {
+  // Pointer capture keeps the drag going while the pointer is over the canvas, which would otherwise take the events.
+  const drag = useRef<{ x: number; w: number } | null>(null);
+  const clampWidth = (w: number) => Math.min(Math.max(w, 320), Math.min(900, window.innerWidth - 240));
+  const startResize = (e: React.PointerEvent<HTMLDivElement>) => {
     e.preventDefault();
-    const startX = e.clientX, startW = width;
-    const move = (ev: PointerEvent) => setWidth(Math.min(Math.max(startW + (startX - ev.clientX), 320), Math.min(900, window.innerWidth - 240)));
-    const up = (ev: PointerEvent) => {
-      window.removeEventListener("pointermove", move);
-      window.removeEventListener("pointerup", up);
-      const w = Math.min(Math.max(startW + (startX - ev.clientX), 320), Math.min(900, window.innerWidth - 240));
-      localStorage.setItem("dg-panel-width", String(w));
-    };
-    window.addEventListener("pointermove", move);
-    window.addEventListener("pointerup", up);
+    e.currentTarget.setPointerCapture(e.pointerId);
+    drag.current = { x: e.clientX, w: width };
+  };
+  const moveResize = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (drag.current) setWidth(clampWidth(drag.current.w + (drag.current.x - e.clientX)));
+  };
+  const endResize = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (!drag.current) return;
+    const w = clampWidth(drag.current.w + (drag.current.x - e.clientX));
+    drag.current = null;
+    localStorage.setItem("dg-panel-width", String(w));
   };
 
   // "/" opens Explore and focuses the search box, unless the user is typing somewhere.
@@ -87,6 +91,9 @@ export function SidePanel({ editor }: { editor: Editor | null }) {
         aria-label="Resize the side panel"
         title="Drag to resize"
         onPointerDown={startResize}
+        onPointerMove={moveResize}
+        onPointerUp={endResize}
+        onPointerCancel={endResize}
         className="absolute inset-y-0 left-0 z-30 w-1.5 cursor-col-resize touch-none hover:bg-[var(--dg-accent)]/30"
       />
       <div className="flex items-end border-b border-[var(--dg-line)] px-2" role="tablist">
