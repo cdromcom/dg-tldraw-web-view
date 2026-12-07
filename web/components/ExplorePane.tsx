@@ -109,7 +109,7 @@ export const ExplorePane = forwardRef<HTMLInputElement, {
             onClear={() => setTasks([])}
           />
           <div className="flex items-center overflow-hidden rounded-full border border-[var(--dg-line)] bg-white text-xs font-semibold" role="group" aria-label="On or off canvas">
-            <span className="px-3 py-1 text-[var(--dg-muted)]">On/off canvas</span>
+            <span className="px-3 py-1 text-[var(--dg-muted)]">Canvas</span>
             {(["on", "off"] as const).map((v) => (
               <button
                 key={v}
