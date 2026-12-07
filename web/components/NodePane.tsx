@@ -9,7 +9,7 @@ import { addNodeShapeNextTo, showNodeOnCanvas } from "@/lib/canvas";
 import { useGraph } from "./GraphProvider";
 import { useCanvasUi } from "./CanvasUiContext";
 import { PlacedBadge, TypePill } from "./PanelBits";
-import { LEVEL_COLOR, prettyRaw, readQuality, type Quality, type SignalValue } from "@/lib/quality";
+import { QualityPanel } from "./QualityPanel";
 
 /** The Node tab: one node's text, links, and metadata. */
 export function NodePane({
@@ -27,15 +27,14 @@ export function NodePane({
 
   const html = useMemo(() => (node ? renderMarkdown(node.content, index, { collapse: COLLAPSED_SECTIONS }) : ""), [node, index]);
   const groups = useMemo(() => (node && index ? linkedNodes(index, node.id) : []), [node, index]);
-  // PROTOTYPE: a source shows the ratings of its EVDs (paper-level, the same on each).
+  // Ratings are paper-level, so a source shows them from one of its EVDs (they all carry the same tags).
   const qualityFrom = useMemo(() => {
     if (!node || !index) return undefined;
-    if (node.type !== "SRC") return node;
+    if (node.type === "EVD") return node;
+    if (node.type !== "SRC") return undefined;
     const key = node.extras.citekey;
     return key ? [...index.nodesById.values()].find((n) => n.type === "EVD" && n.extras.citekey === key) : undefined;
   }, [node, index]);
-  const quality = useMemo(() => readQuality(qualityFrom), [qualityFrom]);
-  const qualityUrl = qualityFrom?.url ?? undefined;
 
   if (!index) return <p className="text-sm text-[var(--dg-muted)]">Loading graph…</p>;
   if (!openNodeId)
@@ -108,7 +107,7 @@ export function NodePane({
         <PlacedBadge count={placed.get(node.id) ?? 0} onJump={() => jumpTo(node.id)} />
       </div>
 
-      <QualitySection quality={quality} liveUrl={qualityUrl} />
+      {qualityFrom && <QualityPanel key={qualityFrom.id} node={qualityFrom} liveUrl={node.url ?? undefined} />}
 
       <div className="dg-prose mt-4" onClick={onContentClick} dangerouslySetInnerHTML={{ __html: html }} />
 
@@ -182,45 +181,6 @@ function Meta({ node }: { node: GraphNode }) {
           ))}
         </div>
       )}
-    </details>
-  );
-}
-
-/** PROTOTYPE: the LIVES "Show Quality Signals" panel, read from the EVD's tags. */
-function QualitySection({ quality, liveUrl }: { quality: Quality | null; liveUrl?: string }) {
-  if (!quality) return null;
-  const row = (v: SignalValue, value?: string) => (
-    <div key={v.def.key} className="flex items-center justify-between gap-3 border-b border-[var(--dg-line)] py-0.5 last:border-0">
-      <span title={v.def.label}>{v.def.label}</span>
-      <span className="flex shrink-0 items-center gap-1.5 text-[var(--dg-muted)]">
-        <span className="inline-block h-2 w-2 rounded-full" style={{ background: LEVEL_COLOR[v.level] }} />
-        {value ?? prettyRaw(v.raw)}
-      </span>
-    </div>
-  );
-  return (
-    <details className="dg-fold mt-4 rounded-md border border-[var(--dg-line)] bg-white px-3 py-2 text-xs">
-      <summary className="text-xs font-semibold">Quality signals</summary>
-      <div className="mt-2 grid gap-3">
-        <div>
-          <div className="mb-0.5 font-semibold text-[var(--dg-muted)]">Reporting and openness</div>
-          {row({ ...quality.tripod, def: { ...quality.tripod.def, label: "TRIPOD-LLM reporting" } },
-            `${quality.tripodPct != null ? `${quality.tripodPct}%, ` : ""}${prettyRaw(quality.tripod.raw)}`)}
-          {row(quality.openData)}
-          {row(quality.aiCheck)}
-        </div>
-        {quality.groups.map((g) => (
-          <div key={g.group}>
-            <div className="mb-0.5 font-semibold text-[var(--dg-muted)]">{g.group}</div>
-            {g.values.map((v) => row(v))}
-          </div>
-        ))}
-        {liveUrl && (
-          <a href={liveUrl} target="_blank" rel="noopener noreferrer" className="text-[var(--dg-accent)] underline">
-            Rater quotes and page crops on LIVES ↗
-          </a>
-        )}
-      </div>
     </details>
   );
 }

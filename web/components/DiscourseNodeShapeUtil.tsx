@@ -1,7 +1,6 @@
 "use client";
 
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { createPortal } from "react-dom";
+import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import { BaseBoxShapeUtil, HTMLContainer, resizeBox, stopEventPropagation, useEditor, type TLResizeInfo } from "tldraw";
 import {
   DEFAULT_NODE_SHAPE_SIZE,
@@ -12,7 +11,8 @@ import {
   discourseNodeShapeProps,
   type DiscourseNodeShape,
 } from "@dg/shared";
-import { readQuality, prettyRaw, LEVEL_COLOR, type Level, type Quality, type SignalValue } from "@/lib/quality";
+import { readQuality, TONE_COLOR, type Quality, type QualityRow, type Tone } from "@/lib/quality";
+import { Lightbox } from "./Lightbox";
 import { sourceOf } from "@/lib/graph";
 import { useGraph } from "./GraphProvider";
 import { openNodeFromShapeUtil, useCanvasUi } from "./CanvasUiContext";
@@ -33,6 +33,7 @@ export class DiscourseNodeShapeUtil extends BaseBoxShapeUtil<DiscourseNodeShape>
       expanded: false,
       showFigure: false,
       figureIndex: 0,
+      showQuality: false,
     };
   }
 
@@ -83,7 +84,7 @@ function DiscourseNodeCard({ shape }: { shape: DiscourseNodeShape }) {
   const editor = useEditor();
   const { index } = useGraph();
   const { openNode, openNodeId } = useCanvasUi();
-  const { w, h, nodeId, expanded, showFigure, figureIndex } = shape.props;
+  const { w, h, nodeId, expanded, showFigure, figureIndex, showQuality } = shape.props;
 
   // Prefer live data from the node store; fall back to the snapshot in the shape.
   const node = index?.nodesById.get(nodeId);
@@ -102,8 +103,6 @@ function DiscourseNodeCard({ shape }: { shape: DiscourseNodeShape }) {
   );
   const figure = showFigure && figures.length ? figures[figureIndex % figures.length] : null;
   const quality = useMemo(() => (isEvd ? readQuality(node) : null), [isEvd, node]);
-  // PROTOTYPE: local, not synced. The real version would be a shape prop like showFigure.
-  const [showQuality, setShowQuality] = useState(false);
   const autoHeight = expanded || Boolean(figure) || showQuality;
   const compact = !autoHeight && h < 80;
 
@@ -145,15 +144,13 @@ function DiscourseNodeCard({ shape }: { shape: DiscourseNodeShape }) {
     editor.updateShape<DiscourseNodeShape>({ id: shape.id, type: DISCOURSE_NODE_SHAPE, props });
   };
   const collapsedH = () => defaultNodeShapeSize(shape.props.nodeType).h;
+  // Closing the last auto-height panel snaps the card back to its collapsed height.
   const toggleExpanded = () =>
-    update(expanded ? { expanded: false, ...(showFigure ? {} : { h: collapsedH() }) } : { expanded: true });
+    update(expanded ? { expanded: false, ...(showFigure || showQuality ? {} : { h: collapsedH() }) } : { expanded: true });
   const toggleFigure = () =>
     update(showFigure ? { showFigure: false, ...(expanded || showQuality ? {} : { h: collapsedH() }) } : { showFigure: true });
-  const toggleQuality = () => {
-    fitHere.current = true;
-    if (showQuality && !expanded && !showFigure) update({ h: collapsedH() });
-    setShowQuality(!showQuality);
-  };
+  const toggleQuality = () =>
+    update(showQuality ? { showQuality: false, ...(expanded || showFigure ? {} : { h: collapsedH() }) } : { showQuality: true });
 
   const stop = {
     onPointerDown: stopEventPropagation,
@@ -349,17 +346,13 @@ function DiscourseNodeCard({ shape }: { shape: DiscourseNodeShape }) {
   );
 }
 
-function Dot({ level, size = 8 }: { level: Level; size?: number }) {
-  return (
-    <span
-      style={{ display: "inline-block", width: size, height: size, borderRadius: "50%", background: LEVEL_COLOR[level], flexShrink: 0 }}
-    />
-  );
+function Dot({ tone, size = 8 }: { tone: Tone; size?: number }) {
+  return <span style={{ display: "inline-block", width: size, height: size, borderRadius: "50%", background: TONE_COLOR[tone], flexShrink: 0 }} />;
 }
 
-const tip = (v: SignalValue) => `${v.def.label}: ${prettyRaw(v.raw)}`;
+const tip = (r: QualityRow) => `${r.label}: ${r.status}`;
 
-/** PROTOTYPE: headline signals (TRIPOD, Open data, AI check) and the Quality toggle. */
+/** Headline signals (TRIPOD, Open data, AI check) and the shared Quality toggle. */
 function QualityStrip({
   quality,
   open,
@@ -372,10 +365,10 @@ function QualityStrip({
   stop: Record<string, (e: React.PointerEvent | React.MouseEvent) => void>;
 }) {
   const ink = "#4b5563";
-  const item = (v: SignalValue, label: React.ReactNode) => (
-    <span title={tip(v)} style={{ display: "inline-flex", alignItems: "center", gap: 4, whiteSpace: "nowrap" }}>
+  const item = (r: QualityRow, label: React.ReactNode) => (
+    <span title={tip(r)} style={{ display: "inline-flex", alignItems: "center", gap: 4, whiteSpace: "nowrap" }}>
       {label}
-      <Dot level={v.level} />
+      <Dot tone={r.tone} />
     </span>
   );
   return (
@@ -392,7 +385,7 @@ function QualityStrip({
         fontSize: 11,
       }}
     >
-      {item(quality.tripod, <>TRIPOD {quality.tripodPct != null ? `${quality.tripodPct}%` : ""}</>)}
+      {quality.tripod && item(quality.tripod, <>TRIPOD {quality.tripodPct != null ? `${quality.tripodPct}%` : ""}</>)}
       {item(quality.openData, "Open data")}
       {item(quality.aiCheck, "AI check")}
       <span style={{ flex: 1 }} />
@@ -403,18 +396,18 @@ function QualityStrip({
   );
 }
 
-/** PROTOTYPE: all signals as dots, grouped Validity / Design / Analysis. */
+/** Validity / Design / Analyses signals as dots. Hover for the value; the Node tab has the detail. */
 function QualityGrid({ quality }: { quality: Quality }) {
   return (
     <div style={{ borderTop: "1px solid #e5e1d8", background: "#fafaf8", padding: "4px 10px 8px", fontSize: 11, color: "#374151", flexShrink: 0 }}>
-      {quality.groups.map((g) => (
-        <div key={g.group} style={{ display: "flex", gap: 8, alignItems: "baseline", marginTop: 4 }}>
-          <span style={{ width: 52, flexShrink: 0, color: "#6b7280", fontWeight: 600 }}>{g.group}</span>
+      {quality.rigor.map((g) => (
+        <div key={g.subgroup} style={{ display: "flex", gap: 8, alignItems: "baseline", marginTop: 4 }}>
+          <span style={{ width: 56, flexShrink: 0, color: "#6b7280", fontWeight: 600 }}>{g.subgroup}</span>
           <span style={{ display: "flex", flexWrap: "wrap", gap: "2px 10px" }}>
-            {g.values.map((v) => (
-              <span key={v.def.key} title={tip(v)} style={{ display: "inline-flex", alignItems: "center", gap: 4, whiteSpace: "nowrap" }}>
-                <Dot level={v.level} size={7} />
-                {v.def.short}
+            {g.rows.map((r) => (
+              <span key={r.key} title={tip(r)} style={{ display: "inline-flex", alignItems: "center", gap: 4, whiteSpace: "nowrap" }}>
+                <Dot tone={r.tone} size={7} />
+                {SHORT[r.key] ?? r.label}
               </span>
             ))}
           </span>
@@ -424,34 +417,20 @@ function QualityGrid({ quality }: { quality: Quality }) {
   );
 }
 
-/** Full-size view of a grounding image, outside the canvas transform so it is readable at any zoom. */
-function Lightbox({ image, onClose }: { image: GroundingImage; onClose: () => void }) {
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [onClose]);
-  return createPortal(
-    <div
-      onClick={onClose}
-      onPointerDown={stopEventPropagation}
-      onWheel={(e) => e.stopPropagation()}
-      style={{ position: "fixed", inset: 0, zIndex: 1000, background: "rgba(0,0,0,0.55)", display: "flex", alignItems: "center", justifyContent: "center", padding: 24 }}
-    >
-      <figure
-        onClick={(e) => e.stopPropagation()}
-        style={{ margin: 0, maxWidth: "min(1200px, 100%)", maxHeight: "100%", overflow: "auto", background: "#fff", borderRadius: 10, padding: 12, boxShadow: "0 10px 30px rgba(0,0,0,0.3)" }}
-      >
-        {/* eslint-disable-next-line @next/next/no-img-element -- remote image from the source site */}
-        <img src={image.url} alt={image.caption ?? image.label} style={{ display: "block", maxWidth: "100%", height: "auto" }} />
-        <figcaption style={{ marginTop: 8, fontSize: 13, color: "#4b5563", display: "flex", gap: 12, alignItems: "baseline" }}>
-          <span style={{ flex: 1 }}>{image.caption ?? image.label}</span>
-          <button type="button" onClick={onClose} style={{ border: "1px solid #e5e1d8", background: "#fff", borderRadius: 6, padding: "2px 8px", cursor: "pointer" }}>
-            Close
-          </button>
-        </figcaption>
-      </figure>
-    </div>,
-    document.body,
-  );
-}
+/** Short names for the card grid; full names are in the tooltip and the Node tab. */
+const SHORT: Record<string, string> = {
+  "construct-validity": "construct",
+  "internal-validity": "internal",
+  "external-validity": "external",
+  "statistical-rigor": "stat. concl.",
+  "data-leakage": "leakage",
+  "baseline-adequacy": "baseline",
+  "train-dev-test": "split",
+  "human-baseline": "human base.",
+  "prompt-engineering": "prompting",
+  "ablation-experiments": "ablation",
+  "confidence-intervals": "intervals",
+  "multiple-comparisons": "mult. comp.",
+  "chance-corrected-metrics": "chance-corr.",
+  "statistical-power": "power",
+};

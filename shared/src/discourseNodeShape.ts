@@ -27,6 +27,8 @@ export interface DiscourseNodeShapeProps {
   showFigure: boolean;
   /** Which grounding image the panel shows (cycles). */
   figureIndex: number;
+  /** EVD cards: the quality-signal grid is open. Shared, like showFigure. */
+  showQuality: boolean;
 }
 
 export type DiscourseNodeShape = TLBaseShape<typeof DISCOURSE_NODE_SHAPE, DiscourseNodeShapeProps>;
@@ -50,10 +52,12 @@ export const discourseNodeShapeProps: RecordProps<DiscourseNodeShape> = {
   expanded: T.boolean,
   showFigure: T.boolean,
   figureIndex: T.number,
+  showQuality: T.boolean,
 };
 
 const versions = createShapePropsMigrationIds(DISCOURSE_NODE_SHAPE, {
   AddExpandAndFigure: 1,
+  AddShowQuality: 2,
 });
 
 export const discourseNodeShapeMigrations = createShapePropsMigrationSequence({
@@ -69,6 +73,15 @@ export const discourseNodeShapeMigrations = createShapePropsMigrationSequence({
         delete props.expanded;
         delete props.showFigure;
         delete props.figureIndex;
+      },
+    },
+    {
+      id: versions.AddShowQuality,
+      up: (props) => {
+        props.showQuality = false;
+      },
+      down: (props) => {
+        delete props.showQuality;
       },
     },
   ],
