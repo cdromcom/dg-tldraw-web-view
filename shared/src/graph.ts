@@ -21,12 +21,36 @@ export interface GraphRelationType {
   coreType: string | null;
 }
 
+/** A grounding screenshot from the source paper (quote crop, table, or figure). */
+export interface GroundingImage {
+  kind: "quote" | "table" | "figure" | "other";
+  /** Short label, e.g. "Table 7, p. 18". */
+  label: string;
+  caption: string | null;
+  url: string;
+}
+
+/** A task, from the task/* tags. */
+export interface GraphTask {
+  /** The tag without its "task/" prefix. */
+  id: string;
+  label: string;
+  /** Number of nodes tagged with it. */
+  count: number;
+}
+
 export interface GraphNode {
   id: string;
   iri: string;
   url: string | null;
   type: string;
   title: string;
+  /** Display text for cards and lists: explicit label, else first alias, else title. */
+  label: string;
+  aliases: string[];
+  /** Task ids from the node's task/* tags. */
+  tasks: string[];
+  grounding: GroundingImage[];
   content: string;
   created: string | null;
   modified: string | null;
@@ -55,6 +79,7 @@ export interface GraphData {
   sources: GraphSource[];
   nodeTypes: GraphNodeType[];
   relationTypes: GraphRelationType[];
+  tasks: GraphTask[];
   nodes: GraphNode[];
   relations: GraphRelation[];
 }

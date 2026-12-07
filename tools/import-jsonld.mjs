@@ -115,13 +115,19 @@ for (const file of inputs) {
     if (!nodeTypes.has(typeIri)) {
       nodeTypes.set(typeIri, { iri: typeIri, label: lastSegment(typeIri), baseType: null, prefix: null, color: null, description: "" });
     }
-    const known = new Set(["@id", "@type", "title", "label", "content", "created", "modified", "creator", "tags", "extras", "status"]);
+    const known = new Set(["@id", "@type", "title", "label", "aliases", "grounding", "content", "created", "modified", "creator", "tags", "extras", "status"]);
     const extras = { ...(typeof it.extras === "object" && it.extras ? it.extras : {}) };
     for (const [k, v] of Object.entries(it)) if (!known.has(k)) extras[k] = v;
+    const title = it.title ?? it.label ?? lastSegment(id);
+    const aliases = asList(it.aliases).filter((a) => typeof a === "string" && a.trim());
     nodes.set(id, {
       iri: id,
       typeIri,
-      title: it.title ?? it.label ?? lastSegment(id),
+      title,
+      // Display text on cards and in lists: an explicit label, else the first alias, else the title.
+      label: it.label ?? aliases[0] ?? title,
+      aliases,
+      grounding: asList(it.grounding).filter((g) => g && typeof g.url === "string"),
       content: typeof it.content === "string" ? it.content : "",
       created: it.created ?? null,
       modified: it.modified ?? null,
@@ -170,6 +176,10 @@ const outNodes = [...nodes.values()].map((n) => ({
   url: /^https?:\/\//.test(n.iri) ? n.iri : null,
   type: typeIds.get(n.typeIri),
   title: n.title,
+  label: n.label,
+  aliases: n.aliases,
+  tasks: n.tags.filter((t) => typeof t === "string" && t.startsWith("task/")).map((t) => t.slice(5)),
+  grounding: n.grounding.map((g) => ({ kind: g.kind ?? "other", label: g.label ?? g.kind ?? "image", caption: g.caption ?? null, url: g.url })),
   content: n.content,
   created: n.created,
   modified: n.modified,
@@ -191,7 +201,21 @@ for (const r of relations) {
   outRelations.push({ id, type, source, destination });
 }
 
-const result = { generatedAt: new Date().toISOString(), sources, nodeTypes: outTypes, relationTypes: outRelTypes, nodes: outNodes, relations: outRelations };
+// Tasks: the task/* tags. The name comes from a node's `taskType` extra when it has exactly one task.
+const taskInfo = new Map();
+for (const n of outNodes) {
+  for (const t of n.tasks) {
+    const info = taskInfo.get(t) ?? { id: t, label: null, count: 0 };
+    info.count++;
+    if (!info.label && n.tasks.length === 1 && typeof n.extras.taskType === "string") info.label = n.extras.taskType;
+    taskInfo.set(t, info);
+  }
+}
+const outTasks = [...taskInfo.values()]
+  .map((t) => ({ ...t, label: t.label ?? t.id.replace(/-/g, " ").replace(/^./, (c) => c.toUpperCase()) }))
+  .sort((a, b) => a.label.localeCompare(b.label));
+
+const result = { generatedAt: new Date().toISOString(), sources, nodeTypes: outTypes, relationTypes: outRelTypes, tasks: outTasks, nodes: outNodes, relations: outRelations };
 fs.mkdirSync(path.dirname(out), { recursive: true });
 fs.writeFileSync(out, JSON.stringify(result));
-console.log(`wrote ${out}: ${outTypes.length} node types, ${outRelTypes.length} relation types, ${outNodes.length} nodes, ${outRelations.length} relations${dropped ? ` (${dropped} relations dropped: unknown endpoint)` : ""}`);
+console.log(`wrote ${out}: ${outTypes.length} node types, ${outRelTypes.length} relation types, ${outNodes.length} nodes, ${outRelations.length} relations, ${outTasks.length} tasks${dropped ? ` (${dropped} relations dropped: unknown endpoint)` : ""}`);

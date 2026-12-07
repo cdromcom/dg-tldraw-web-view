@@ -3,7 +3,12 @@
 // Discourse Graph JSON-LD. See schema/README.md for the format.
 //
 //   node tools/export-lives.mjs <path/to/graph-data.generated.json> \
-//     [--site https://living-evidence-synthesis.vercel.app] [--out data/lives.jsonld]
+//     [--vault <vault>/sysrev/dgraph] [--site https://living-evidence-synthesis.vercel.app] \
+//     [--out data/lives.jsonld]
+//
+// --vault points at the folder of node notes. The build JSON drops each note's `aliases`
+// frontmatter; with --vault the exporter reads it back and uses the first alias as the
+// node's display label.
 
 import fs from "node:fs";
 import path from "node:path";
@@ -17,11 +22,12 @@ const opt = (name, fallback) => {
   return i >= 0 && args[i + 1] ? args[i + 1] : fallback;
 };
 if (!input) {
-  console.error("usage: export-lives.mjs <graph-data.generated.json> [--site URL] [--out FILE]");
+  console.error("usage: export-lives.mjs <graph-data.generated.json> [--vault DIR] [--site URL] [--out FILE]");
   process.exit(1);
 }
 const site = opt("site", "https://living-evidence-synthesis.vercel.app").replace(/\/+$/, "");
 const out = opt("out", path.join(here, "..", "data", "lives.jsonld"));
+const vault = opt("vault", null);
 const LIVES_NS = "https://github.com/cdromcom/living-evidence-synthesis#";
 
 const graph = JSON.parse(fs.readFileSync(input, "utf8"));
@@ -103,6 +109,57 @@ for (const [type, dr] of relDomRan) {
   });
 }
 
+// --- display labels ---------------------------------------------------------
+const VAULT_DIRS = { QUE: "questions", CLM: "claims", EVD: "evidence", CVT: "caveats", SRC: "source", EP: "patterns" };
+
+const unquote = (v) => v.trim().replace(/^(["'])(.*)\1$/, "$2").replace(/\\"/g, '"');
+
+/**
+ * The bits of a note's YAML frontmatter the build JSON drops: `aliases` (block list form, as the
+ * vault writes it) and `taskType` (the human name of the note's task/* tag).
+ */
+function readFrontmatter(type, filename) {
+  const none = { aliases: [], taskType: null };
+  if (!vault || !VAULT_DIRS[type]) return none;
+  const file = path.join(vault, VAULT_DIRS[type], `${filename}.md`);
+  if (!fs.existsSync(file)) return none;
+  const fm = /^---\n([\s\S]*?)\n---/.exec(fs.readFileSync(file, "utf8"))?.[1] ?? "";
+  const block = /^aliases:[ \t]*\n((?:[ \t]+-[^\n]*\n?)+)/m.exec(fm)?.[1] ?? "";
+  const aliases = [...block.matchAll(/^[ \t]+-[ \t]*(.*)$/gm)].map((m) => unquote(m[1])).filter(Boolean);
+  const taskType = /^taskType:[ \t]*(.+)$/m.exec(fm)?.[1];
+  return { aliases, taskType: taskType ? unquote(taskType) : null };
+}
+
+/** "Abdalla et al. (2023) A Benchmark Dataset…. Information" from the SRC page's APA fields. */
+function citation(extras) {
+  const authors = (extras.apaAuthors ?? []).map((a) => a.family ?? a.literal).filter(Boolean);
+  const who = authors.length === 0 ? null : authors.length === 1 ? authors[0] : authors.length === 2 ? `${authors[0]} & ${authors[1]}` : `${authors[0]} et al.`;
+  const year = extras.apaYear ?? "n.d.";
+  const title = extras.apaTitle ? `${extras.apaTitle}${/[.?!]$/.test(extras.apaTitle) ? "" : "."}` : null;
+  return [who ? `${who} (${year})` : `(${year})`, title, extras.apaContainer].filter(Boolean).join(" ");
+}
+
+function labelFor(n, aliases) {
+  if (n.type === "SRC" && n.extras?.citekey) return `@${n.extras.citekey}: ${citation(n.extras)}`;
+  const alias = aliases[0]?.replace(/^[A-Z]{2,4} - /, "");
+  return alias || n.title;
+}
+
+/** Grounding screenshots on a page: Obsidian `[!grounding]` callouts holding one image each. */
+function groundingImages(md) {
+  const out = [];
+  const re = /^> \[!grounding\][+-]?\s*(?:Grounding screenshot:\s*)?([^\n]*)\n((?:>[^\n]*\n?)*)/gm;
+  for (const m of md.matchAll(re)) {
+    const img = /!\[[^\]]*\]\(([^)\s]+)\)/.exec(m[2]);
+    if (!img) continue;
+    const url = img[1];
+    const kind = /-quote\.\w+$/.test(url) ? "quote" : /-table\d*/i.test(url) ? "table" : /-fig(ure)?\d*/i.test(url) ? "figure" : "other";
+    const caption = /\*\*Caption:\*\*\s*([^\n]*)/.exec(m[2])?.[1]?.trim() ?? null;
+    out.push({ kind, label: m[1].trim() || kind, caption, url });
+  }
+  return out;
+}
+
 // --- instances -------------------------------------------------------------
 const rewriteLinks = (md) =>
   md
@@ -111,17 +168,24 @@ const rewriteLinks = (md) =>
     .replace(/src="\/vault-img\//g, `src="${site}/vault-img/`);
 
 const nodes = graph.nodes.map((n) => {
+  const content = rewriteLinks(n.bodyMarkdown ?? "");
+  const { aliases, taskType } = readFrontmatter(n.type, n.filename);
   const rec = {
     "@id": `pages:${n.id}`,
     "@type": `lives:${n.type}`,
     title: n.title,
-    content: rewriteLinks(n.bodyMarkdown ?? ""),
+    label: labelFor(n, aliases),
+    content,
   };
+  if (aliases.length) rec.aliases = aliases;
+  const grounding = groundingImages(content);
+  if (grounding.length) rec.grounding = grounding;
   if (n.created) rec.created = n.created;
   if (n.updated) rec.modified = n.updated;
   if (n.curationStatus) rec.status = n.curationStatus;
   if (n.tags?.length) rec.tags = n.tags;
   const extras = { ...(n.extras ?? {}) };
+  if (taskType) extras.taskType = taskType;
   if (n.filename) extras.filename = n.filename;
   if (Object.keys(extras).length) rec.extras = extras;
   return rec;
@@ -148,3 +212,5 @@ const doc = {
 fs.mkdirSync(path.dirname(out), { recursive: true });
 fs.writeFileSync(out, JSON.stringify(doc, null, 2));
 console.log(`wrote ${out}: ${nodeSchemas.length} node types, ${relationDefs.length} relation defs, ${nodes.length} nodes, ${relations.length} relations`);
+if (vault) console.log(`  aliases read for ${nodes.filter((n) => n.aliases).length} of ${nodes.length} nodes from ${vault}`);
+else console.log("  no --vault given: labels fall back to titles (SRC: citation)");
