@@ -1,5 +1,6 @@
 import { T } from "@tldraw/validate";
 import {
+  createShapePropsMigrationIds,
   createShapePropsMigrationSequence,
   type RecordProps,
   type TLBaseShape,
@@ -20,6 +21,12 @@ export interface DiscourseNodeShapeProps {
   typeLabel: string;
   /** CSS color snapshot for the type. */
   color: string;
+  /** "Show more": the card grows to fit its full text. */
+  expanded: boolean;
+  /** EVD cards: the grounding image panel is open. */
+  showFigure: boolean;
+  /** Which grounding image the panel shows (cycles). */
+  figureIndex: number;
 }
 
 export type DiscourseNodeShape = TLBaseShape<typeof DISCOURSE_NODE_SHAPE, DiscourseNodeShapeProps>;
@@ -40,10 +47,31 @@ export const discourseNodeShapeProps: RecordProps<DiscourseNodeShape> = {
   nodeType: T.string,
   typeLabel: T.string,
   color: T.string,
+  expanded: T.boolean,
+  showFigure: T.boolean,
+  figureIndex: T.number,
 };
 
+const versions = createShapePropsMigrationIds(DISCOURSE_NODE_SHAPE, {
+  AddExpandAndFigure: 1,
+});
+
 export const discourseNodeShapeMigrations = createShapePropsMigrationSequence({
-  sequence: [],
+  sequence: [
+    {
+      id: versions.AddExpandAndFigure,
+      up: (props) => {
+        props.expanded = false;
+        props.showFigure = false;
+        props.figureIndex = 0;
+      },
+      down: (props) => {
+        delete props.expanded;
+        delete props.showFigure;
+        delete props.figureIndex;
+      },
+    },
+  ],
 });
 
 /** Passed to createTLSchema({ shapes }) on the server and used by the ShapeUtil on the client. */
@@ -53,3 +81,8 @@ export const discourseNodeShapeSchema = {
 };
 
 export const DEFAULT_NODE_SHAPE_SIZE = { w: 280, h: 120 };
+
+/** Default (collapsed) card size per node type. EVD cards carry long text plus a source strip. */
+export function defaultNodeShapeSize(nodeType: string): { w: number; h: number } {
+  return nodeType === "EVD" ? { w: 320, h: 168 } : DEFAULT_NODE_SHAPE_SIZE;
+}

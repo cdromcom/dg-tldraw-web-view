@@ -76,3 +76,12 @@ export function searchNodes(index: GraphIndex, query: string, typeFilter: string
   }
   return scored.sort((a, b) => b.s - a.s || a.n.title.localeCompare(b.n.title)).slice(0, limit).map((x) => x.n);
 }
+
+/** The SRC a node was derived from (EVD → SRC), if the graph records it. */
+export function sourceOf(index: GraphIndex, nodeId: string): GraphNode | undefined {
+  for (const r of index.outgoing.get(nodeId) ?? []) {
+    const n = index.nodesById.get(r.destination);
+    if (n?.type === "SRC") return n;
+  }
+  return undefined;
+}

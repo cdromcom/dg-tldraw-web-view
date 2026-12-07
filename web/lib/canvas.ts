@@ -1,5 +1,5 @@
 import { createShapeId, type Editor, type TLShapeId, type VecLike } from "tldraw";
-import { DEFAULT_NODE_SHAPE_SIZE, DISCOURSE_NODE_SHAPE, type DiscourseNodeShape, type GraphNode } from "@dg/shared";
+import { DEFAULT_NODE_SHAPE_SIZE, DISCOURSE_NODE_SHAPE, defaultNodeShapeSize, type DiscourseNodeShape, type GraphNode } from "@dg/shared";
 import type { GraphIndex } from "./graph";
 
 /** Every discourse-node shape on the current page, keyed by node id. */
@@ -25,7 +25,7 @@ export function addNodeShape(
   opts: { near?: VecLike; select?: boolean } = {},
 ): TLShapeId {
   const type = index.typesById.get(node.type);
-  const { w, h } = DEFAULT_NODE_SHAPE_SIZE;
+  const { w, h } = defaultNodeShapeSize(node.type);
   let x: number, y: number;
   if (opts.near) {
     x = opts.near.x;
@@ -46,10 +46,13 @@ export function addNodeShape(
       w,
       h,
       nodeId: node.id,
-      title: node.title,
+      title: node.label,
       nodeType: node.type,
       typeLabel: type?.label ?? node.type,
       color: type?.color ?? "#374151",
+      expanded: false,
+      showFigure: false,
+      figureIndex: 0,
     },
   });
   if (opts.select !== false) editor.select(id);
