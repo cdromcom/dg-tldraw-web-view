@@ -45,3 +45,21 @@ body {
 .dg-prose pre { background: #f1efe8; padding: 0.7em; border-radius: 6px; overflow: auto; }
 .dg-prose table { border-collapse: collapse; font-size: 0.85em; }
 .dg-prose th, .dg-prose td { border: 1px solid var(--dg-line); padding: 0.3em 0.5em; text-align: left; }
+
+/* Collapsible sections in the side panel (long appraisal tables, Metadata). Closed by default. */
+details.dg-fold > summary {
+  cursor: pointer;
+  list-style: none;
+  user-select: none;
+}
+details.dg-fold > summary::-webkit-details-marker { display: none; }
+details.dg-fold > summary::before {
+  content: "▸";
+  display: inline-block;
+  width: 1em;
+  transition: transform 120ms;
+}
+details.dg-fold[open] > summary::before { transform: rotate(90deg); }
+details.dg-fold > summary:hover { color: var(--dg-ink); }
+.dg-prose details.dg-fold { margin-top: 1rem; }
+.dg-prose details.dg-fold > summary { font-weight: 600; font-size: 1.05rem; }

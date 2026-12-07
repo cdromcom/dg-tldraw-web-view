@@ -4,7 +4,7 @@ import { Fragment, useMemo, type MouseEvent } from "react";
 import type { Editor } from "tldraw";
 import type { GraphNode } from "@dg/shared";
 import { linkedNodes } from "@/lib/graph";
-import { renderMarkdown } from "@/lib/markdown";
+import { COLLAPSED_SECTIONS, renderMarkdown } from "@/lib/markdown";
 import { addNodeShapeNextTo, showNodeOnCanvas } from "@/lib/canvas";
 import { useGraph } from "./GraphProvider";
 import { useCanvasUi } from "./CanvasUiContext";
@@ -24,7 +24,7 @@ export function NodePane({
   const { openNodeId, openNode, setTab } = useCanvasUi();
   const node = openNodeId && index ? index.nodesById.get(openNodeId) : undefined;
 
-  const html = useMemo(() => (node ? renderMarkdown(node.content, index) : ""), [node, index]);
+  const html = useMemo(() => (node ? renderMarkdown(node.content, index, { collapse: COLLAPSED_SECTIONS }) : ""), [node, index]);
   const groups = useMemo(() => (node && index ? linkedNodes(index, node.id) : []), [node, index]);
 
   if (!index) return <p className="text-sm text-[var(--dg-muted)]">Loading graph…</p>;
@@ -150,8 +150,8 @@ function Meta({ node }: { node: GraphNode }) {
   const hasAny = node.created || node.modified || node.creator || node.tags.length || extras.length;
   if (!hasAny) return null;
   return (
-    <section className="mt-6 border-t border-[var(--dg-line)] pt-4 text-xs text-[var(--dg-muted)]">
-      <h3 className="font-semibold uppercase tracking-wide">Metadata</h3>
+    <details className="dg-fold mt-6 border-t border-[var(--dg-line)] pt-4 text-xs text-[var(--dg-muted)]">
+      <summary className="font-semibold uppercase tracking-wide">Metadata</summary>
       <dl className="mt-2 grid grid-cols-[auto_1fr] gap-x-3 gap-y-1">
         {node.creator && (<><dt>Creator</dt><dd>{node.creator}</dd></>)}
         {node.created && (<><dt>Created</dt><dd>{node.created.slice(0, 10)}</dd></>)}
@@ -170,6 +170,6 @@ function Meta({ node }: { node: GraphNode }) {
           ))}
         </div>
       )}
-    </section>
+    </details>
   );
 }
