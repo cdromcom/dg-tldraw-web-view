@@ -27,6 +27,25 @@ export function SidePanel({ editor }: { editor: Editor | null }) {
   const jumpTo = useJumpToNode(editor);
   const searchRef = useRef<HTMLInputElement>(null);
   const [infoOpen, setInfoOpen] = useState(false);
+  // The panel width is the user's to set: drag its left edge. It is remembered per browser.
+  const [width, setWidth] = useState(420);
+  useEffect(() => {
+    const saved = Number(localStorage.getItem("dg-panel-width"));
+    if (saved >= 320 && saved <= 900) requestAnimationFrame(() => setWidth(saved));
+  }, []);
+  const startResize = (e: React.PointerEvent) => {
+    e.preventDefault();
+    const startX = e.clientX, startW = width;
+    const move = (ev: PointerEvent) => setWidth(Math.min(Math.max(startW + (startX - ev.clientX), 320), Math.min(900, window.innerWidth - 240)));
+    const up = (ev: PointerEvent) => {
+      window.removeEventListener("pointermove", move);
+      window.removeEventListener("pointerup", up);
+      const w = Math.min(Math.max(startW + (startX - ev.clientX), 320), Math.min(900, window.innerWidth - 240));
+      localStorage.setItem("dg-panel-width", String(w));
+    };
+    window.addEventListener("pointermove", move);
+    window.addEventListener("pointerup", up);
+  };
 
   // "/" opens Explore and focuses the search box, unless the user is typing somewhere.
   useEffect(() => {
@@ -61,7 +80,15 @@ export function SidePanel({ editor }: { editor: Editor | null }) {
   }
 
   return (
-    <aside className="flex w-[min(420px,100vw)] shrink-0 flex-col border-l border-[var(--dg-line)] bg-[var(--dg-bg)]">
+    <aside style={{ width: `min(${width}px, 100vw)` }} className="relative flex shrink-0 flex-col overflow-x-hidden border-l border-[var(--dg-line)] bg-[var(--dg-bg)]">
+      <div
+        role="separator"
+        aria-orientation="vertical"
+        aria-label="Resize the side panel"
+        title="Drag to resize"
+        onPointerDown={startResize}
+        className="absolute inset-y-0 left-0 z-30 w-1.5 cursor-col-resize touch-none hover:bg-[var(--dg-accent)]/30"
+      />
       <div className="flex items-end border-b border-[var(--dg-line)] px-2" role="tablist">
         {TABS.map((t) => (
           <button
@@ -101,17 +128,6 @@ export function SidePanel({ editor }: { editor: Editor | null }) {
           >
             ›
           </button>
-          <button
-            type="button"
-            onClick={() => (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen?.())}
-            className="flex h-6 w-6 items-center justify-center rounded text-[var(--dg-muted)] hover:bg-white hover:text-[var(--dg-ink)]"
-            aria-label="Fullscreen"
-            title="Fullscreen"
-          >
-            <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-              <path d="M8 3H5a2 2 0 0 0-2 2v3M16 3h3a2 2 0 0 1 2 2v3M8 21H5a2 2 0 0 1-2-2v-3M16 21h3a2 2 0 0 0 2-2v-3" />
-            </svg>
-          </button>
         </div>
       </div>
 
@@ -120,7 +136,7 @@ export function SidePanel({ editor }: { editor: Editor | null }) {
         <ExplorePane ref={searchRef} editor={editor} placed={placed} jumpTo={jumpTo} />
       </div>
       {tab === "node" && (
-        <div ref={nodeScrollRef} className="min-h-0 flex-1 overflow-y-auto px-4 py-3" role="tabpanel">
+        <div ref={nodeScrollRef} className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden px-4 py-3" role="tabpanel">
           <NodePane editor={editor} placed={placed} jumpTo={jumpTo} />
         </div>
       )}
