@@ -1,7 +1,8 @@
 "use client";
 
-import { forwardRef, useMemo, useState } from "react";
+import { forwardRef, useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
 import type { Editor } from "tldraw";
+import type { GraphNode } from "@dg/shared";
 import { searchNodes } from "@/lib/graph";
 import { addNodeShape } from "@/lib/canvas";
 import { useGraph } from "./GraphProvider";
@@ -10,7 +11,10 @@ import { PlacedBadge, TypePill } from "./PanelBits";
 
 type Placement = "all" | "on" | "off";
 
-/** The Explore tab: search, filter by type, task, and placement, then add nodes to the canvas. */
+/** Pixels the pointer must travel before a press on a row becomes a drag (a shorter press is a click). */
+const DRAG_THRESHOLD = 8;
+
+/** The Explore tab: search, filter by type, task, and placement, then drag or add nodes to the canvas. */
 export const ExplorePane = forwardRef<HTMLInputElement, {
   editor: Editor | null;
   placed: Map<string, number>;
@@ -36,6 +40,8 @@ export const ExplorePane = forwardRef<HTMLInputElement, {
         : { total: 0, nodes: [] },
     [index, query, type, task, placement, placedIds],
   );
+
+  const drag = useRowDrag(editor, (n, at) => index && editor && addNodeShape(editor, index, n, { at }));
 
   if (!index) return <p className="text-sm text-[var(--dg-muted)]">{error ? `Graph failed to load: ${error}` : "Loading graph…"}</p>;
 
@@ -138,13 +144,15 @@ export const ExplorePane = forwardRef<HTMLInputElement, {
           return (
             <li
               key={n.id}
-              className="flex items-start gap-2 rounded-md border border-[var(--dg-line)] bg-white px-2 py-1.5 hover:border-[#cfcabd]"
+              onPointerDown={(e) => drag.onPointerDown(e, n, t?.color ?? "#374151")}
+              className="flex cursor-grab items-start gap-2 rounded-md border border-[var(--dg-line)] bg-white px-2 py-1.5 hover:border-[#cfcabd] active:cursor-grabbing"
+              title="Drag onto the canvas, or click to read"
             >
               <TypePill label={t?.prefix ?? n.type} color={t?.color ?? "#374151"} small />
               <div className="min-w-0 flex-1">
                 <button
                   type="button"
-                  onClick={() => openNode(n.id)}
+                  onClick={() => !drag.justDragged() && openNode(n.id)}
                   className="block text-left text-xs leading-snug hover:underline"
                 >
                   {n.label}
@@ -168,6 +176,7 @@ export const ExplorePane = forwardRef<HTMLInputElement, {
           );
         })}
       </ul>
+      <DragGhost state={drag.ghost} />
     </div>
   );
 });
@@ -183,5 +192,92 @@ function Chip({ label, color, selected, onClick }: { label: string; color: strin
     >
       {label}
     </button>
+  );
+}
+
+interface Ghost {
+  node: GraphNode;
+  color: string;
+  x: number;
+  y: number;
+  overCanvas: boolean;
+}
+
+/**
+ * Drag a list row onto the canvas. Adapted from the Roam Discourse Graph plugin's canvas
+ * clipboard: idle → pointing (pressed, not yet moved) → dragging (moved past the threshold);
+ * releasing over the canvas places the node centred on the drop point. Escape cancels.
+ */
+function useRowDrag(editor: Editor | null, drop: (node: GraphNode, at: { x: number; y: number }) => void) {
+  const [ghost, setGhost] = useState<Ghost | null>(null);
+  const dragged = useRef(false);
+  const cleanup = useRef<(() => void) | null>(null);
+  useEffect(() => () => cleanup.current?.(), []);
+
+  const overCanvas = (x: number, y: number) => {
+    if (!editor) return false;
+    const b = editor.getViewportScreenBounds();
+    return x >= b.minX && x <= b.maxX && y >= b.minY && y <= b.maxY;
+  };
+
+  const onPointerDown = (e: ReactPointerEvent, node: GraphNode, color: string) => {
+    if (e.button !== 0 || !editor) return;
+    const start = { x: e.clientX, y: e.clientY };
+    let dragging = false;
+    dragged.current = false;
+
+    const move = (ev: PointerEvent) => {
+      if (!dragging && Math.hypot(ev.clientX - start.x, ev.clientY - start.y) < DRAG_THRESHOLD) return;
+      dragging = true;
+      ev.preventDefault();
+      setGhost({ node, color, x: ev.clientX, y: ev.clientY, overCanvas: overCanvas(ev.clientX, ev.clientY) });
+    };
+    const up = (ev: PointerEvent) => {
+      if (dragging) {
+        dragged.current = true;
+        setTimeout(() => (dragged.current = false), 0);
+        if (overCanvas(ev.clientX, ev.clientY)) drop(node, editor.screenToPage({ x: ev.clientX, y: ev.clientY }));
+      }
+      end();
+    };
+    const key = (ev: KeyboardEvent) => {
+      if (ev.key === "Escape") end();
+    };
+    const end = () => {
+      window.removeEventListener("pointermove", move);
+      window.removeEventListener("pointerup", up);
+      window.removeEventListener("keydown", key);
+      document.body.style.removeProperty("user-select");
+      setGhost(null);
+      cleanup.current = null;
+    };
+    cleanup.current?.();
+    cleanup.current = end;
+    document.body.style.userSelect = "none";
+    window.addEventListener("pointermove", move);
+    window.addEventListener("pointerup", up);
+    window.addEventListener("keydown", key);
+  };
+
+  return { ghost, onPointerDown, justDragged: () => dragged.current };
+}
+
+function DragGhost({ state }: { state: Ghost | null }) {
+  if (!state) return null;
+  return (
+    <div
+      className="pointer-events-none fixed z-[1000] w-56 rounded-lg border-2 bg-white text-xs shadow-lg"
+      style={{
+        left: state.x - 112,
+        top: state.y - 18,
+        borderColor: state.color,
+        opacity: state.overCanvas ? 0.95 : 0.6,
+      }}
+    >
+      <div className="rounded-t-md px-2 py-1 text-[10px] font-semibold uppercase tracking-wide text-white" style={{ background: state.color }}>
+        {state.node.id}
+      </div>
+      <div className="line-clamp-3 px-2 py-1.5 leading-snug">{state.node.label}</div>
+    </div>
   );
 }
