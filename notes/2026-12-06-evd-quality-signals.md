@@ -101,6 +101,15 @@ For example "Open data only" or "TRIPOD ≥ moderate". Filters let a group narro
 - A mapping from signal to tag, label and group goes in `shared/`, in the order the maintainer listed.
 - "Open data" and "AI check" may need the exporter to read the source page's Quality signals table (or ask LIVES to add tags).
 
+## Decision: use the real LIVES data (JC, 2026-12-06)
+
+Show the data behind the LIVES interactions (rater quotes, page crops, verifier scores, tool checks), not just the tag values. This needs a re-export. Source, plan and remaining questions are in issue #14:
+
+- **Source:** \`lib/quality-signal-detail.generated.json\` in the LIVES repo, keyed by citekey.
+- **Screenshots:** loaded from LIVES \`/quality-signals/\` (CORS \`*\`).
+- **Rows:** ported from LIVES \`components/TopBadges.tsx\`.
+- **Output:** a separate, lazily loaded \`web/public/quality.json\`.
+
 ## Open questions
 
 1. **Open data**: which signal? (a) `top/repository-check` on the EVD; (b) the source's Dataset check (TRIPOD 14e); (c) Dataset link live; (d) the FAIR data-quality score; or a mix.
