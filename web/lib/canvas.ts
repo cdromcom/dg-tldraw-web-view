@@ -67,6 +67,7 @@ export function addNodeShape(
       expanded: false,
       showFigure: false,
       figureIndex: 0,
+      showQuality: false,
     },
   });
   if (opts.select !== false) editor.select(id);

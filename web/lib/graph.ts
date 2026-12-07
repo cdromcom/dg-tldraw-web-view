@@ -61,6 +61,8 @@ export interface NodeFilter {
   task: string | null;
   /** Keep only nodes with an id in this set ("on canvas") or only those without ("not on canvas"). */
   placed?: { ids: Set<string>; want: boolean } | null;
+  /** Any extra predicate, e.g. the quality filters. */
+  match?: ((n: GraphNode) => boolean) | null;
 }
 
 /** Ranked search over labels, titles, ids, and citekeys, after the type, task, and placement filters. */
@@ -69,7 +71,8 @@ export function searchNodes(index: GraphIndex, f: NodeFilter, limit = 200): { to
     (n) =>
       (!f.type || n.type === f.type) &&
       (!f.task || n.tasks.includes(f.task)) &&
-      (!f.placed || f.placed.ids.has(n.id) === f.placed.want),
+      (!f.placed || f.placed.ids.has(n.id) === f.placed.want) &&
+      (!f.match || f.match(n)),
   );
   const q = f.query.trim().toLowerCase();
   const terms = tokenize(q);
