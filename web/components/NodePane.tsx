@@ -5,28 +5,44 @@ import type { Editor } from "tldraw";
 import type { GraphNode } from "@dg/shared";
 import { linkedNodes } from "@/lib/graph";
 import { renderMarkdown } from "@/lib/markdown";
-import { addNodeShapeNextTo } from "@/lib/canvas";
+import { addNodeShapeNextTo, showNodeOnCanvas } from "@/lib/canvas";
 import { useGraph } from "./GraphProvider";
 import { useCanvasUi } from "./CanvasUiContext";
+import { PlacedBadge, TypePill } from "./PanelBits";
 
-/** Sits beside the canvas as a flex sibling; the editor instance arrives from Tldraw's onMount. */
-export function NodeSidebar({ editor }: { editor: Editor | null }) {
+/** The Node tab: one node's text, links, and metadata. */
+export function NodePane({
+  editor,
+  placed,
+  jumpTo,
+}: {
+  editor: Editor | null;
+  placed: Map<string, number>;
+  jumpTo: (nodeId: string) => void;
+}) {
   const { index } = useGraph();
-  const { openNodeId, openNode, closeNode } = useCanvasUi();
+  const { openNodeId, openNode, setTab } = useCanvasUi();
   const node = openNodeId && index ? index.nodesById.get(openNodeId) : undefined;
 
   const html = useMemo(() => (node ? renderMarkdown(node.content, index) : ""), [node, index]);
   const groups = useMemo(() => (node && index ? linkedNodes(index, node.id) : []), [node, index]);
 
-  if (!openNodeId) return null;
-  if (!index) return <Panel onClose={closeNode}>Loading graph…</Panel>;
+  if (!index) return <p className="text-sm text-[var(--dg-muted)]">Loading graph…</p>;
+  if (!openNodeId)
+    return (
+      <p className="text-sm text-[var(--dg-muted)]">
+        No node open. Click <b>Open</b> on a card, or pick a node in{" "}
+        <button type="button" className="underline" onClick={() => setTab("explore")}>
+          Explore
+        </button>
+        .
+      </p>
+    );
   if (!node)
     return (
-      <Panel onClose={closeNode}>
-        <p className="text-sm text-[var(--dg-muted)]">
-          Node <code>{openNodeId}</code> is not in the imported node store.
-        </p>
-      </Panel>
+      <p className="text-sm text-[var(--dg-muted)]">
+        Node <code>{openNodeId}</code> is not in the imported node store.
+      </p>
     );
 
   const type = index.typesById.get(node.type);
@@ -37,25 +53,38 @@ export function NodeSidebar({ editor }: { editor: Editor | null }) {
       openNode(a.dataset.nodeId!);
     }
   };
-  const place = (n: GraphNode) => editor && addNodeShapeNextTo(editor, index, n, node.id);
+  const addNextTo = (n: GraphNode) => editor && addNodeShapeNextTo(editor, index, n, node.id);
 
   return (
-    <Panel onClose={closeNode}>
+    <>
       <div className="flex items-center gap-2">
         <TypePill label={type?.label ?? node.type} color={type?.color ?? "#374151"} />
         <span className="text-xs text-[var(--dg-muted)]">{node.id}</span>
         {node.status && <span className="text-xs text-[var(--dg-muted)]">· {node.status}</span>}
       </div>
-      <h2 className="mt-2 text-base font-semibold leading-snug">{node.title}</h2>
+      <h2 className="mt-2 text-base font-semibold leading-snug [overflow-wrap:anywhere]">{node.label}</h2>
+      {node.label !== node.title && node.type !== "SRC" && (
+        <p className="mt-1 text-xs text-[var(--dg-muted)]">Short title: {node.title}</p>
+      )}
 
-      <div className="mt-3 flex flex-wrap gap-2">
+      <div className="mt-3 flex flex-wrap items-center gap-2">
         <button
           type="button"
-          onClick={() => place(node)}
+          onClick={() => editor && showNodeOnCanvas(editor, index, node, null)}
           className="rounded-md border border-[var(--dg-line)] bg-white px-2.5 py-1 text-xs font-medium hover:bg-[var(--dg-bg)]"
+          title={placed.get(node.id) ? "Jump to its card" : "Place it on the canvas"}
         >
           Show on canvas
         </button>
+        {(placed.get(node.id) ?? 0) > 0 && (
+          <button
+            type="button"
+            onClick={() => editor && addNextTo(node)}
+            className="rounded-md border border-[var(--dg-line)] bg-white px-2.5 py-1 text-xs font-medium hover:bg-[var(--dg-bg)]"
+          >
+            Add another copy
+          </button>
+        )}
         {node.url && (
           <a
             href={node.url}
@@ -66,6 +95,7 @@ export function NodeSidebar({ editor }: { editor: Editor | null }) {
             Open source page ↗
           </a>
         )}
+        <PlacedBadge count={placed.get(node.id) ?? 0} onJump={() => jumpTo(node.id)} />
       </div>
 
       <div className="dg-prose mt-4" onClick={onContentClick} dangerouslySetInnerHTML={{ __html: html }} />
@@ -82,19 +112,22 @@ export function NodeSidebar({ editor }: { editor: Editor | null }) {
                   return (
                     <li key={n.id} className="flex items-start gap-2 rounded-md border border-[var(--dg-line)] bg-white px-2 py-1.5">
                       <TypePill label={t?.prefix ?? n.type} color={t?.color ?? "#374151"} small />
+                      <div className="min-w-0 flex-1">
+                        <button
+                          type="button"
+                          onClick={() => openNode(n.id)}
+                          className="text-left text-xs leading-snug hover:underline"
+                          title="Open in the side panel"
+                        >
+                          {n.label}
+                        </button>
+                        <PlacedBadge count={placed.get(n.id) ?? 0} onJump={() => jumpTo(n.id)} />
+                      </div>
                       <button
                         type="button"
-                        onClick={() => openNode(n.id)}
-                        className="flex-1 text-left text-xs leading-snug hover:underline"
-                        title="Open in sidebar"
-                      >
-                        {n.title}
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => place(n)}
+                        onClick={() => addNextTo(n)}
                         className="shrink-0 rounded border border-[var(--dg-line)] px-1.5 text-xs text-[var(--dg-muted)] hover:bg-[var(--dg-bg)]"
-                        title="Place on canvas next to this node"
+                        title="Place a card next to this node's card"
                       >
                         + canvas
                       </button>
@@ -108,37 +141,7 @@ export function NodeSidebar({ editor }: { editor: Editor | null }) {
       )}
 
       <Meta node={node} />
-    </Panel>
-  );
-}
-
-function Panel({ children, onClose }: { children: React.ReactNode; onClose: () => void }) {
-  return (
-    <aside className="flex w-[min(420px,100vw)] shrink-0 flex-col border-l border-[var(--dg-line)] bg-[var(--dg-bg)]">
-      <div className="flex items-center justify-between border-b border-[var(--dg-line)] px-4 py-2">
-        <span className="text-xs font-semibold uppercase tracking-wide text-[var(--dg-muted)]">Node</span>
-        <button
-          type="button"
-          onClick={onClose}
-          className="rounded px-2 py-0.5 text-sm text-[var(--dg-muted)] hover:bg-white"
-          aria-label="Close sidebar"
-        >
-          ✕
-        </button>
-      </div>
-      <div className="flex-1 overflow-y-auto px-4 py-3">{children}</div>
-    </aside>
-  );
-}
-
-function TypePill({ label, color, small }: { label: string; color: string; small?: boolean }) {
-  return (
-    <span
-      className={`inline-block shrink-0 rounded font-semibold uppercase tracking-wide text-white ${small ? "px-1 py-px text-[10px]" : "px-1.5 py-0.5 text-[11px]"}`}
-      style={{ background: color }}
-    >
-      {label}
-    </span>
+    </>
   );
 }
 
@@ -170,4 +173,3 @@ function Meta({ node }: { node: GraphNode }) {
     </section>
   );
 }
-

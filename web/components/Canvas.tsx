@@ -1,21 +1,17 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { Tldraw, defaultBindingUtils, defaultShapeUtils, type Editor as TldrawEditor, type TLComponents, type TLStoreWithStatus } from "tldraw";
+import { Tldraw, defaultBindingUtils, defaultShapeUtils, type Editor as TldrawEditor, type TLStoreWithStatus } from "tldraw";
 import { useSync } from "@tldraw/sync";
 import "tldraw/tldraw.css";
 import { DiscourseNodeShapeUtil } from "./DiscourseNodeShapeUtil";
-import { NodePalette } from "./NodePalette";
-import { NodeSidebar } from "./NodeSidebar";
+import { SidePanel } from "./SidePanel";
 import { GraphProvider } from "./GraphProvider";
 import { CanvasUiProvider } from "./CanvasUiContext";
 import { makeAssetStore } from "@/lib/assets";
 import { rememberRoom } from "@/lib/rooms";
 
 const customShapeUtils = [DiscourseNodeShapeUtil];
-const components: TLComponents = {
-  TopPanel: NodePalette,
-};
 
 const SYNC_URL = process.env.NEXT_PUBLIC_SYNC_URL?.replace(/\/+$/, "") || null;
 /**
@@ -39,7 +35,7 @@ export default function Canvas({ roomId }: { roomId: string }) {
               <LocalCanvas roomId={roomId} onMount={setEditor} />
             )}
           </div>
-          <NodeSidebar editor={editor} />
+          <SidePanel editor={editor} />
         </div>
       </CanvasUiProvider>
     </GraphProvider>
@@ -73,7 +69,6 @@ function Editor({ onMount, ...props }: { store?: TLStoreWithStatus; persistenceK
       {...props}
       licenseKey={TLDRAW_LICENSE_KEY}
       shapeUtils={customShapeUtils}
-      components={components}
       options={{ maxPages: 1 }}
       onMount={(editor) => {
         editor.user.updateUserPreferences({ colorScheme: "light" });
