@@ -8,6 +8,7 @@ import { addNodeShape } from "@/lib/canvas";
 import { useGraph } from "./GraphProvider";
 import { useCanvasUi } from "./CanvasUiContext";
 import { PlacedBadge, TypePill } from "./PanelBits";
+import { QUALITY_FILTERS, qualityOf } from "@/lib/quality";
 
 type Placement = "all" | "on" | "off";
 
@@ -26,6 +27,15 @@ export const ExplorePane = forwardRef<HTMLInputElement, {
   const [type, setType] = useState<string | null>(null);
   const [task, setTask] = useState<string | null>(null);
   const [placement, setPlacement] = useState<Placement>("all");
+  const [qf, setQf] = useState<string[]>([]);
+  const match = useMemo(() => {
+    const active = QUALITY_FILTERS.filter((f) => qf.includes(f.id));
+    if (!active.length) return null;
+    return (n: GraphNode) => {
+      const q = qualityOf(n);
+      return Boolean(q && active.every((f) => f.test(q)));
+    };
+  }, [qf]);
 
   const placedIds = useMemo(() => new Set(placed.keys()), [placed]);
   const result = useMemo(
@@ -36,16 +46,17 @@ export const ExplorePane = forwardRef<HTMLInputElement, {
             type,
             task,
             placed: placement === "all" ? null : { ids: placedIds, want: placement === "on" },
+            match,
           })
         : { total: 0, nodes: [] },
-    [index, query, type, task, placement, placedIds],
+    [index, query, type, task, placement, placedIds, match],
   );
 
   const drag = useRowDrag(editor, (n, at) => index && editor && addNodeShape(editor, index, n, { at }));
 
   if (!index) return <p className="text-sm text-[var(--dg-muted)]">{error ? `Graph failed to load: ${error}` : "Loading graph…"}</p>;
 
-  const filtered = Boolean(query || type || task || placement !== "all");
+  const filtered = Boolean(query || type || task || placement !== "all" || qf.length);
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       <div className="space-y-2 border-b border-[var(--dg-line)] px-4 pb-3 pt-3">
@@ -114,6 +125,28 @@ export const ExplorePane = forwardRef<HTMLInputElement, {
           </div>
         </div>
 
+        <div className="flex flex-wrap items-center gap-1 text-xs" role="group" aria-label="Quality filters">
+          <span className="mr-0.5 text-[var(--dg-muted)]">Quality</span>
+          {QUALITY_FILTERS.map((f) => {
+            const on = qf.includes(f.id);
+            return (
+              <button
+                key={f.id}
+                type="button"
+                aria-pressed={on}
+                title={f.title}
+                onClick={() => setQf(on ? qf.filter((x) => x !== f.id) : [...qf, f.id])}
+                className={`rounded-full border px-2 py-0.5 text-[11px] ${
+                  on ? "border-[var(--dg-ink)] bg-[var(--dg-ink)] text-white" : "border-[var(--dg-line)] bg-white text-[var(--dg-muted)] hover:text-[var(--dg-ink)]"
+                }`}
+              >
+                {on ? "✓ " : ""}
+                {f.label}
+              </button>
+            );
+          })}
+        </div>
+
         <div className="flex items-center justify-between text-xs text-[var(--dg-muted)]">
           <span>
             {result.total} {result.total === 1 ? "node" : "nodes"}
@@ -128,6 +161,7 @@ export const ExplorePane = forwardRef<HTMLInputElement, {
                 setType(null);
                 setTask(null);
                 setPlacement("all");
+                setQf([]);
               }}
             >
               Clear filters
