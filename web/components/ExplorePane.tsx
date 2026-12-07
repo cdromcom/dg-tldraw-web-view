@@ -4,7 +4,7 @@ import { forwardRef, useEffect, useMemo, useRef, useState, type PointerEvent as 
 import type { Editor } from "tldraw";
 import type { GraphNode } from "@dg/shared";
 import { searchNodes } from "@/lib/graph";
-import { addNodeShape } from "@/lib/canvas";
+import { addNodeShape, addNodeShapes } from "@/lib/canvas";
 import { useGraph } from "./GraphProvider";
 import { useCanvasUi } from "./CanvasUiContext";
 import { PlacedBadge, TypePill } from "./PanelBits";
@@ -55,6 +55,32 @@ export const ExplorePane = forwardRef<HTMLInputElement, {
         : { total: 0, nodes: [] },
     [index, query, types, tasks, placement, placedIds, match],
   );
+
+  const [selected, setSelected] = useState<Set<string>>(new Set());
+  const anchor = useRef<string | null>(null);
+  // Shift-click toggles a row; shift-click after an earlier click selects the whole range between them.
+  const shiftSelect = (id: string, range: boolean) => {
+    const ids = result.nodes.map((x) => x.id);
+    const from = anchor.current;
+    setSelected((prev) => {
+      const next = new Set(prev);
+      const a = from ? ids.indexOf(from) : -1;
+      const b = ids.indexOf(id);
+      if (range && a >= 0 && b >= 0) {
+        for (let i = Math.min(a, b); i <= Math.max(a, b); i++) next.add(ids[i]);
+      } else if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+    anchor.current = id;
+  };
+  const picked = result.nodes.filter((n) => selected.has(n.id));
+  const addPicked = () => {
+    if (!index || !editor) return;
+    addNodeShapes(editor, index, picked);
+    setSelected(new Set());
+    anchor.current = null;
+  };
 
   const drag = useRowDrag(editor, (n, at) => index && editor && addNodeShape(editor, index, n, { at }));
 
@@ -158,15 +184,24 @@ export const ExplorePane = forwardRef<HTMLInputElement, {
           return (
             <li
               key={n.id}
-              onPointerDown={(e) => drag.onPointerDown(e, n, t?.color ?? "#374151")}
-              className="flex cursor-grab items-start gap-2 rounded-md border border-[var(--dg-line)] bg-white px-2 py-1.5 hover:border-[#cfcabd] active:cursor-grabbing"
-              title="Drag onto the canvas, or click to read"
+              onPointerDown={(e) => {
+                if (e.shiftKey) {
+                  e.preventDefault();
+                  shiftSelect(n.id, anchor.current !== null && selected.size > 0 && !selected.has(n.id));
+                  return;
+                }
+                drag.onPointerDown(e, n, t?.color ?? "#374151");
+              }}
+              className={`flex cursor-grab items-start gap-2 rounded-md border px-2 py-1.5 active:cursor-grabbing ${
+                selected.has(n.id) ? "border-[var(--dg-accent)] bg-[var(--dg-bg)]" : "border-[var(--dg-line)] bg-white hover:border-[#cfcabd]"
+              }`}
+              title="Drag onto the canvas, click to read, shift-click to select several"
             >
               <TypePill label={t?.prefix ?? n.type} color={t?.color ?? "#374151"} small />
               <div className="min-w-0 flex-1">
                 <button
                   type="button"
-                  onClick={() => !drag.justDragged() && openNode(n.id)}
+                  onClick={(e) => !e.shiftKey && !drag.justDragged() && openNode(n.id)}
                   className="block text-left text-xs leading-snug hover:underline"
                 >
                   {n.label}
@@ -190,6 +225,16 @@ export const ExplorePane = forwardRef<HTMLInputElement, {
           );
         })}
       </ul>
+      {picked.length > 0 && (
+        <div className="flex items-center gap-2 border-t border-[var(--dg-line)] bg-white px-4 py-2 text-xs">
+          <button type="button" onClick={addPicked} className="rounded-full bg-[var(--dg-ink)] px-3 py-1 font-semibold text-white">
+            Add {picked.length} to canvas
+          </button>
+          <button type="button" onClick={() => setSelected(new Set())} className="font-semibold text-[var(--dg-accent)] hover:underline">
+            Clear
+          </button>
+        </div>
+      )}
       <DragGhost state={drag.ghost} />
     </div>
   );
