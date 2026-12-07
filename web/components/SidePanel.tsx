@@ -17,7 +17,12 @@ const TABS: { id: PanelTab; label: string }[] = [
  * Sits beside the canvas as a flex sibling; the editor instance arrives from Tldraw's onMount.
  */
 export function SidePanel({ editor }: { editor: Editor | null }) {
-  const { tab, setTab, panelOpen, setPanelOpen } = useCanvasUi();
+  const { tab, setTab, panelOpen, setPanelOpen, openNodeId } = useCanvasUi();
+  const nodeScrollRef = useRef<HTMLDivElement>(null);
+  // A newly opened node (e.g. from a link far down another node's page) starts at the top.
+  useEffect(() => {
+    nodeScrollRef.current?.scrollTo({ top: 0 });
+  }, [openNodeId]);
   const placed = usePlacementCounts(editor);
   const jumpTo = useJumpToNode(editor);
   const searchRef = useRef<HTMLInputElement>(null);
@@ -100,7 +105,7 @@ export function SidePanel({ editor }: { editor: Editor | null }) {
         <ExplorePane ref={searchRef} editor={editor} placed={placed} jumpTo={jumpTo} />
       </div>
       {tab === "node" && (
-        <div className="min-h-0 flex-1 overflow-y-auto px-4 py-3" role="tabpanel">
+        <div ref={nodeScrollRef} className="min-h-0 flex-1 overflow-y-auto px-4 py-3" role="tabpanel">
           <NodePane editor={editor} placed={placed} jumpTo={jumpTo} />
         </div>
       )}
