@@ -79,15 +79,19 @@ export function SidePanel({ editor }: { editor: Editor | null }) {
         ))}
         <span className="flex-1" />
         <div className="flex items-center gap-1 pb-1.5">
-          <button
-            type="button"
-            onClick={() => setInfoOpen(true)}
-            className="flex h-6 w-6 items-center justify-center rounded-full border border-[var(--dg-line)] bg-white font-serif text-xs italic text-[var(--dg-muted)] hover:text-[var(--dg-ink)]"
-            aria-label="How to use this board"
-            title="How to use this board"
-          >
-            i
-          </button>
+          <span className="group relative">
+            <button
+              type="button"
+              onClick={() => setInfoOpen(true)}
+              className="flex h-6 w-6 items-center justify-center rounded-full border border-[var(--dg-line)] bg-white font-serif text-xs italic text-[var(--dg-muted)] hover:text-[var(--dg-ink)]"
+              aria-label="How to use this board"
+            >
+              i
+            </button>
+            <span className="pointer-events-none absolute right-0 top-8 z-50 hidden w-[22rem] max-w-[90vw] rounded-lg border border-[var(--dg-line)] bg-white p-3 shadow-lg group-hover:block group-focus-within:block">
+              <HowTo />
+            </span>
+          </span>
           <button
             type="button"
             onClick={() => setPanelOpen(false)}
@@ -96,6 +100,17 @@ export function SidePanel({ editor }: { editor: Editor | null }) {
             title="Collapse the side panel"
           >
             ›
+          </button>
+          <button
+            type="button"
+            onClick={() => (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen?.())}
+            className="flex h-6 w-6 items-center justify-center rounded text-[var(--dg-muted)] hover:bg-white hover:text-[var(--dg-ink)]"
+            aria-label="Fullscreen"
+            title="Fullscreen"
+          >
+            <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              <path d="M8 3H5a2 2 0 0 0-2 2v3M16 3h3a2 2 0 0 1 2 2v3M8 21H5a2 2 0 0 1-2-2v-3M16 21h3a2 2 0 0 0 2-2v-3" />
+            </svg>
           </button>
         </div>
       </div>
@@ -115,7 +130,24 @@ export function SidePanel({ editor }: { editor: Editor | null }) {
   );
 }
 
-/** Placeholder: instructions for participants go here later. */
+const HOW_TO = [
+  "Drag Questions, Claims, Evidence and Caveats from the Explore tab onto the canvas, then move them around.",
+  "Link nodes with the arrow tool in the bottom menu. The same menu has buttons for panning, drawing, erasing, text and sticky notes.",
+  "Zoom in and out with your mouse or trackpad. Claim a corner of the canvas for your group’s work.",
+  "To change colors, lines, borders and size, use the scribble-shaped square button at the far right of the menu.",
+  "Organize the graph in levels. Claims answer Questions. Evidence supports or refutes Claims. Caveats are limits that qualify Evidence.",
+];
+
+function HowTo() {
+  return (
+    <ol className="list-decimal space-y-2 pl-5 text-sm leading-snug">
+      {HOW_TO.map((t) => (
+        <li key={t}>{t}</li>
+      ))}
+    </ol>
+  );
+}
+
 function InfoModal({ onClose }: { onClose: () => void }) {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
@@ -128,7 +160,7 @@ function InfoModal({ onClose }: { onClose: () => void }) {
         role="dialog"
         aria-modal="true"
         aria-labelledby="dg-info-title"
-        className="w-full max-w-md rounded-xl border border-[var(--dg-line)] bg-white p-5 shadow-xl"
+        className="w-full max-w-lg rounded-xl border border-[var(--dg-line)] bg-white p-5 shadow-xl"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-start justify-between gap-4">
@@ -139,7 +171,9 @@ function InfoModal({ onClose }: { onClose: () => void }) {
             ✕
           </button>
         </div>
-        <p className="mt-3 text-sm text-[var(--dg-muted)]">Instructions coming soon.</p>
+        <div className="mt-3">
+          <HowTo />
+        </div>
       </div>
     </div>
   );

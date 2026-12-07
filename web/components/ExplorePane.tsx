@@ -83,9 +83,9 @@ export const ExplorePane = forwardRef<HTMLInputElement, {
         </div>
 
         <div className="flex flex-wrap gap-1">
-          <Chip label="All types" color="#6b7280" selected={type === null} onClick={() => setType(null)} />
+          <Chip label="All types" selected={type === null} onClick={() => setType(null)} />
           {index.data.nodeTypes.map((t) => (
-            <Chip key={t.id} label={t.label} color={t.color} selected={type === t.id} onClick={() => setType(type === t.id ? null : t.id)} />
+            <Chip key={t.id} label={t.label} selected={type === t.id} onClick={() => setType(type === t.id ? null : t.id)} />
           ))}
         </div>
 
@@ -105,28 +105,21 @@ export const ExplorePane = forwardRef<HTMLInputElement, {
               ))}
             </select>
           </label>
-          <div className="flex overflow-hidden rounded-md border border-[var(--dg-line)] bg-white" role="radiogroup" aria-label="Placement">
-            {([
-              ["all", "All"],
-              ["on", "On canvas"],
-              ["off", "Not on canvas"],
-            ] as const).map(([v, label]) => (
-              <button
-                key={v}
-                type="button"
-                role="radio"
-                aria-checked={placement === v}
-                onClick={() => setPlacement(v)}
-                className={`px-2 py-1 ${placement === v ? "bg-[var(--dg-ink)] text-white" : "text-[var(--dg-muted)] hover:bg-[var(--dg-bg)]"}`}
-              >
-                {label}
-              </button>
-            ))}
-          </div>
         </div>
 
-        <div className="flex flex-wrap items-center gap-1 text-xs" role="group" aria-label="Quality filters">
-          <span className="mr-0.5 text-[var(--dg-muted)]">Quality</span>
+        <div className="flex flex-wrap items-center gap-1 text-xs" role="group" aria-label="Filters">
+          <span className="mr-0.5 text-[var(--dg-muted)]">Filter</span>
+          <button
+            type="button"
+            aria-pressed={placement === "off"}
+            title="Show only nodes that are not on the canvas yet"
+            onClick={() => setPlacement(placement === "off" ? "all" : "off")}
+            className={`rounded-full border px-2 py-0.5 text-[11px] ${
+              placement === "off" ? "border-[var(--dg-ink)] bg-[var(--dg-ink)] text-white" : "border-[var(--dg-line)] bg-white text-[var(--dg-muted)] hover:text-[var(--dg-ink)]"
+            }`}
+          >
+            {placement === "off" ? "✓ " : ""}Not on canvas
+          </button>
           {QUALITY_FILTERS.map((f) => {
             const on = qf.includes(f.id);
             return (
@@ -215,14 +208,16 @@ export const ExplorePane = forwardRef<HTMLInputElement, {
   );
 });
 
-function Chip({ label, color, selected, onClick }: { label: string; color: string; selected: boolean; onClick: () => void }) {
+/** Type chips are neutral on purpose: the type colors already mark every row and card, and colored chips crowded the panel. */
+function Chip({ label, selected, onClick }: { label: string; selected: boolean; onClick: () => void }) {
   return (
     <button
       type="button"
       onClick={onClick}
       aria-pressed={selected}
-      className="rounded-full border px-2 py-px text-[11px] font-medium"
-      style={selected ? { background: color, borderColor: color, color: "#fff" } : { borderColor: color, color }}
+      className={`rounded-full border px-2.5 py-0.5 text-[11px] font-medium ${
+        selected ? "border-[var(--dg-ink)] bg-[var(--dg-ink)] text-white" : "border-[var(--dg-line)] bg-white text-[var(--dg-muted)] hover:text-[var(--dg-ink)]"
+      }`}
     >
       {label}
     </button>
