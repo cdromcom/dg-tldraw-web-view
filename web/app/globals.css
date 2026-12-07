@@ -39,7 +39,8 @@ body {
   border-radius: 0 6px 6px 0;
 }
 .dg-prose a { color: var(--dg-accent); text-decoration: underline; text-underline-offset: 2px; }
-.dg-prose a[data-node-id] { text-decoration-style: dotted; }
+.dg-prose a[data-node-id] { text-decoration: none; }
+.dg-prose a[data-node-id]:hover, .dg-prose a[data-node-id]:focus-visible { text-decoration: underline; text-underline-offset: 2px; }
 .dg-prose img { max-width: 100%; border: 1px solid var(--dg-line); border-radius: 6px; margin: 0.4em 0; }
 .dg-prose code { font-size: 0.85em; background: #f1efe8; padding: 0.1em 0.3em; border-radius: 4px; }
 .dg-prose pre { background: #f1efe8; padding: 0.7em; border-radius: 6px; overflow: auto; }
@@ -78,3 +79,7 @@ details.dg-fold > summary:hover { color: var(--dg-ink); }
 .dg-ai-row dl { display: grid; grid-template-columns: auto 1fr; gap: 0.15rem 0.75rem; margin-top: 0.2rem; }
 .dg-ai-row dt { white-space: nowrap; }
 .dg-ai-row dd { margin: 0; overflow-wrap: anywhere; }
+
+/* Node links and card links are not underlined until hovered or focused (JP, 2026-12-07). */
+.dg-hover-underline { text-decoration: none; text-underline-offset: 2px; }
+.dg-hover-underline:not(:disabled):hover, .dg-hover-underline:not(:disabled):focus-visible { text-decoration: underline; }
