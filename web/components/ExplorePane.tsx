@@ -24,9 +24,11 @@ export const ExplorePane = forwardRef<HTMLInputElement, {
   const { index, error } = useGraph();
   const { openNode } = useCanvasUi();
   const [query, setQuery] = useState("");
-  const [type, setType] = useState<string | null>(null);
+  const [types, setTypes] = useState<string[]>([]);
   const [tasks, setTasks] = useState<string[]>([]);
-  const [placement, setPlacement] = useState<Placement>("all");
+  const [onOff, setOnOff] = useState<("on" | "off")[]>([]);
+  // Both ticked, or neither, means no placement filter.
+  const placement: Placement = onOff.length === 1 ? onOff[0] : "all";
   const [qf, setQf] = useState<string[]>([]);
   const match = useMemo(() => {
     const active = QUALITY_FILTERS.filter((f) => qf.includes(f.id));
@@ -43,21 +45,22 @@ export const ExplorePane = forwardRef<HTMLInputElement, {
       index
         ? searchNodes(index, {
             query,
-            type,
+            type: null,
+            types,
             task: null,
             tasks,
             placed: placement === "all" ? null : { ids: placedIds, want: placement === "on" },
             match,
           })
         : { total: 0, nodes: [] },
-    [index, query, type, tasks, placement, placedIds, match],
+    [index, query, types, tasks, placement, placedIds, match],
   );
 
   const drag = useRowDrag(editor, (n, at) => index && editor && addNodeShape(editor, index, n, { at }));
 
   if (!index) return <p className="text-sm text-[var(--dg-muted)]">{error ? `Graph failed to load: ${error}` : "Loading graph…"}</p>;
 
-  const filtered = Boolean(query || type || tasks.length || placement !== "all" || qf.length);
+  const filtered = Boolean(query || types.length || tasks.length || onOff.length || qf.length);
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       <div className="space-y-2 border-b border-[var(--dg-line)] px-4 pb-3 pt-3">
@@ -83,14 +86,14 @@ export const ExplorePane = forwardRef<HTMLInputElement, {
           )}
         </div>
 
-        <div className="flex flex-wrap gap-1">
-          <Chip label="All types" selected={type === null} onClick={() => setType(null)} />
-          {index.data.nodeTypes.map((t) => (
-            <Chip key={t.id} label={t.label} selected={type === t.id} onClick={() => setType(type === t.id ? null : t.id)} />
-          ))}
-        </div>
-
         <div className="flex flex-wrap items-center gap-1.5 text-xs">
+          <FilterMenu
+            label="Type"
+            options={index.data.nodeTypes.map((t) => ({ key: t.id, label: t.label }))}
+            selected={types}
+            onToggle={(k) => setTypes(types.includes(k) ? types.filter((x) => x !== k) : [...types, k])}
+            onClear={() => setTypes([])}
+          />
           <FilterMenu
             label="Trust signals"
             options={QUALITY_FILTERS.map((f) => ({ key: f.id, label: f.label, title: f.title }))}
@@ -105,17 +108,13 @@ export const ExplorePane = forwardRef<HTMLInputElement, {
             onToggle={(k) => setTasks(tasks.includes(k) ? tasks.filter((x) => x !== k) : [...tasks, k])}
             onClear={() => setTasks([])}
           />
-          <button
-            type="button"
-            aria-pressed={placement === "off"}
-            title="Show only nodes that are not on the canvas yet"
-            onClick={() => setPlacement(placement === "off" ? "all" : "off")}
-            className={`rounded-full border px-3 py-1 text-xs font-semibold ${
-              placement === "off" ? "border-[var(--dg-ink)] bg-[var(--dg-ink)] text-white" : "border-[var(--dg-line)] bg-white text-[var(--dg-muted)] hover:bg-[var(--dg-bg)]"
-            }`}
-          >
-            Not on canvas
-          </button>
+          <FilterMenu
+            label="On/off canvas"
+            options={[{ key: "on", label: "On canvas" }, { key: "off", label: "Not on canvas" }]}
+            selected={onOff}
+            onToggle={(k) => setOnOff(onOff.includes(k as "on" | "off") ? onOff.filter((x) => x !== k) : [...onOff, k as "on" | "off"])}
+            onClear={() => setOnOff([])}
+          />
         </div>
 
         <div className="flex items-center justify-between text-xs text-[var(--dg-muted)]">
@@ -129,9 +128,9 @@ export const ExplorePane = forwardRef<HTMLInputElement, {
               className="underline"
               onClick={() => {
                 setQuery("");
-                setType(null);
+                setTypes([]);
                 setTasks([]);
-                setPlacement("all");
+                setOnOff([]);
                 setQf([]);
               }}
             >
@@ -247,22 +246,6 @@ function FilterMenu({
         </div>
       )}
     </div>
-  );
-}
-
-/** Type chips are neutral on purpose: the type colors already mark every row and card, and colored chips crowded the panel. */
-function Chip({ label, selected, onClick }: { label: string; selected: boolean; onClick: () => void }) {
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      aria-pressed={selected}
-      className={`rounded-full border px-2.5 py-0.5 text-[11px] font-medium ${
-        selected ? "border-[var(--dg-ink)] bg-[var(--dg-ink)] text-white" : "border-[var(--dg-line)] bg-white text-[var(--dg-muted)] hover:text-[var(--dg-ink)]"
-      }`}
-    >
-      {label}
-    </button>
   );
 }
 
