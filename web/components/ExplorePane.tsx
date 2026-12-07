@@ -108,13 +108,23 @@ export const ExplorePane = forwardRef<HTMLInputElement, {
             onToggle={(k) => setTasks(tasks.includes(k) ? tasks.filter((x) => x !== k) : [...tasks, k])}
             onClear={() => setTasks([])}
           />
-          <FilterMenu
-            label="On/off canvas"
-            options={[{ key: "on", label: "On canvas" }, { key: "off", label: "Not on canvas" }]}
-            selected={onOff}
-            onToggle={(k) => setOnOff(onOff.includes(k as "on" | "off") ? onOff.filter((x) => x !== k) : [...onOff, k as "on" | "off"])}
-            onClear={() => setOnOff([])}
-          />
+          <div className="flex items-center overflow-hidden rounded-full border border-[var(--dg-line)] bg-white text-xs font-semibold" role="group" aria-label="On or off canvas">
+            <span className="px-3 py-1 text-[var(--dg-muted)]">On/off canvas</span>
+            {(["on", "off"] as const).map((v) => (
+              <button
+                key={v}
+                type="button"
+                aria-pressed={onOff.includes(v)}
+                title={v === "on" ? "Only nodes already on the canvas" : "Only nodes not on the canvas yet"}
+                onClick={() => setOnOff(onOff.includes(v) ? [] : [v])}
+                className={`border-l border-[var(--dg-line)] px-2.5 py-1 ${
+                  onOff.includes(v) ? "bg-[var(--dg-ink)] text-white" : "text-[var(--dg-muted)] hover:bg-[var(--dg-bg)]"
+                }`}
+              >
+                {v === "on" ? "On" : "Off"}
+              </button>
+            ))}
+          </div>
         </div>
 
         <div className="flex items-center justify-between text-xs text-[var(--dg-muted)]">
