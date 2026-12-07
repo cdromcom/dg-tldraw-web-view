@@ -1,13 +1,18 @@
 "use client";
 
-import { BaseBoxShapeUtil, HTMLContainer, resizeBox, stopEventPropagation, type TLResizeInfo } from "tldraw";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
+import { BaseBoxShapeUtil, HTMLContainer, resizeBox, stopEventPropagation, useEditor, type TLResizeInfo } from "tldraw";
 import {
   DEFAULT_NODE_SHAPE_SIZE,
   DISCOURSE_NODE_SHAPE,
+  defaultNodeShapeSize,
+  type GroundingImage,
   discourseNodeShapeMigrations,
   discourseNodeShapeProps,
   type DiscourseNodeShape,
 } from "@dg/shared";
+import { sourceOf } from "@/lib/graph";
 import { useGraph } from "./GraphProvider";
 import { openNodeFromShapeUtil, useCanvasUi } from "./CanvasUiContext";
 
@@ -24,6 +29,9 @@ export class DiscourseNodeShapeUtil extends BaseBoxShapeUtil<DiscourseNodeShape>
       nodeType: "",
       typeLabel: "Node",
       color: "#374151",
+      expanded: false,
+      showFigure: false,
+      figureIndex: 0,
     };
   }
 
@@ -54,20 +62,96 @@ export class DiscourseNodeShapeUtil extends BaseBoxShapeUtil<DiscourseNodeShape>
   }
 }
 
+/** Tables and figures first, then quote crops: the figure toggle cycles through them in this order. */
+const KIND_ORDER: Record<GroundingImage["kind"], number> = { table: 0, figure: 0, other: 1, quote: 2 };
+const KIND_LABEL: Record<GroundingImage["kind"], string> = { table: "Table", figure: "Figure", other: "Image", quote: "Quote" };
+
+const btnStyle = (color: string): React.CSSProperties => ({
+  border: `1px solid ${color}66`,
+  background: "#fff",
+  color,
+  borderRadius: 4,
+  fontSize: 11,
+  lineHeight: "16px",
+  padding: "0 6px",
+  cursor: "pointer",
+  whiteSpace: "nowrap",
+});
+
 function DiscourseNodeCard({ shape }: { shape: DiscourseNodeShape }) {
+  const editor = useEditor();
   const { index } = useGraph();
   const { openNode, openNodeId } = useCanvasUi();
-  const { w, h, nodeId } = shape.props;
+  const { w, h, nodeId, expanded, showFigure, figureIndex } = shape.props;
 
   // Prefer live data from the node store; fall back to the snapshot in the shape.
   const node = index?.nodesById.get(nodeId);
   const type = node ? index?.typesById.get(node.type) : undefined;
-  const title = node?.title ?? shape.props.title;
+  const text = node?.label ?? shape.props.title;
   const typeLabel = type?.label ?? shape.props.typeLabel;
   const color = type?.color ?? shape.props.color;
   const missing = Boolean(index && nodeId && !node);
   const isOpen = openNodeId === nodeId;
-  const compact = h < 80;
+  const isEvd = (node?.type ?? shape.props.nodeType) === "EVD";
+  const source = useMemo(() => (index && isEvd ? sourceOf(index, nodeId) : undefined), [index, isEvd, nodeId]);
+  const citekey = (node?.extras.citekey ?? source?.extras.citekey) as string | undefined;
+  const figures = useMemo(
+    () => [...(node?.grounding ?? [])].sort((a, b) => KIND_ORDER[a.kind] - KIND_ORDER[b.kind]),
+    [node],
+  );
+  const figure = showFigure && figures.length ? figures[figureIndex % figures.length] : null;
+  const autoHeight = expanded || Boolean(figure);
+  const compact = !autoHeight && h < 80;
+
+  // Auto-height: while expanded or showing a figure, the card follows its content. The client that
+  // made the change fits exactly; others only grow the card, so clients with slightly different
+  // font metrics can't fight over the height.
+  const contentRef = useRef<HTMLDivElement>(null);
+  const bodyRef = useRef<HTMLDivElement>(null);
+  const fitHere = useRef(false);
+  const [overflowing, setOverflowing] = useState(false);
+  const [zoomed, setZoomed] = useState<GroundingImage | null>(null);
+  useLayoutEffect(() => {
+    const el = contentRef.current;
+    if (!el) return;
+    const measure = () => {
+      if (autoHeight) {
+        const want = Math.ceil(el.offsetHeight);
+        const current = editor.getShape<DiscourseNodeShape>(shape.id);
+        if (!current) return;
+        const diff = want - current.props.h;
+        if ((fitHere.current && Math.abs(diff) > 1) || diff > 2) {
+          editor.updateShape<DiscourseNodeShape>({ id: shape.id, type: DISCOURSE_NODE_SHAPE, props: { h: want } });
+          fitHere.current = false;
+        }
+      } else {
+        const b = bodyRef.current;
+        setOverflowing(Boolean(b && b.scrollHeight > b.clientHeight + 1));
+      }
+    };
+    measure();
+    const ro = new ResizeObserver(measure);
+    ro.observe(el);
+    if (bodyRef.current) ro.observe(bodyRef.current);
+    return () => ro.disconnect();
+  }, [autoHeight, editor, shape.id, text, w, figure?.url]);
+
+  const update = (props: Partial<DiscourseNodeShape["props"]>) => {
+    fitHere.current = true;
+    editor.updateShape<DiscourseNodeShape>({ id: shape.id, type: DISCOURSE_NODE_SHAPE, props });
+  };
+  const collapsedH = () => defaultNodeShapeSize(shape.props.nodeType).h;
+  const toggleExpanded = () =>
+    update(expanded ? { expanded: false, ...(showFigure ? {} : { h: collapsedH() }) } : { expanded: true });
+  const toggleFigure = () =>
+    update(showFigure ? { showFigure: false, ...(expanded ? {} : { h: collapsedH() }) } : { showFigure: true });
+
+  const stop = {
+    onPointerDown: stopEventPropagation,
+    onPointerUp: stopEventPropagation,
+    onDoubleClick: stopEventPropagation,
+  };
+  const fontSize = w < 220 ? 12 : 14;
 
   return (
     <HTMLContainer
@@ -75,8 +159,6 @@ function DiscourseNodeCard({ shape }: { shape: DiscourseNodeShape }) {
         width: w,
         height: h,
         pointerEvents: "all",
-        display: "flex",
-        flexDirection: "column",
         background: "#fff",
         border: `2px solid ${color}`,
         boxShadow: isOpen ? `0 0 0 3px ${color}33` : "0 1px 2px rgba(0,0,0,0.06)",
@@ -87,63 +169,200 @@ function DiscourseNodeCard({ shape }: { shape: DiscourseNodeShape }) {
       }}
     >
       <div
-        style={{
-          display: "flex",
-          alignItems: "center",
-          gap: 6,
-          padding: compact ? "4px 8px" : "6px 10px",
-          background: color,
-          color: "#fff",
-          fontSize: 11,
-          fontWeight: 600,
-          letterSpacing: "0.04em",
-          textTransform: "uppercase",
-        }}
+        ref={contentRef}
+        style={{ display: "flex", flexDirection: "column", height: autoHeight ? "auto" : "100%" }}
       >
-        <span style={{ flex: 1, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
-          {typeLabel}
-          {missing && <span style={{ marginLeft: 6, opacity: 0.8 }}>· not in store</span>}
-        </span>
-        <span style={{ opacity: 0.8, fontWeight: 500, textTransform: "none", letterSpacing: 0 }}>{nodeId}</span>
-        <button
-          type="button"
-          onPointerDown={stopEventPropagation}
-          onClick={(e) => {
-            e.stopPropagation();
-            if (nodeId) openNode(nodeId);
-          }}
-          title="Open in sidebar"
-          style={{
-            border: "1px solid rgba(255,255,255,0.6)",
-            background: "rgba(255,255,255,0.15)",
-            color: "#fff",
-            borderRadius: 5,
-            fontSize: 11,
-            padding: "1px 7px",
-            cursor: "pointer",
-            textTransform: "none",
-            letterSpacing: 0,
-          }}
-        >
-          Open
-        </button>
-      </div>
-      {!compact && (
         <div
           style={{
-            flex: 1,
-            padding: "8px 10px",
-            fontSize: w < 220 ? 12 : 14,
-            lineHeight: 1.35,
-            overflow: "hidden",
-            display: "-webkit-box",
-            WebkitLineClamp: Math.max(1, Math.floor((h - 40) / (w < 220 ? 16 : 19))),
-            WebkitBoxOrient: "vertical",
+            display: "flex",
+            alignItems: "center",
+            gap: 6,
+            flexShrink: 0,
+            padding: compact ? "4px 8px" : "6px 10px",
+            background: color,
+            color: "#fff",
+            fontSize: 11,
+            fontWeight: 600,
+            letterSpacing: "0.04em",
+            textTransform: "uppercase",
           }}
         >
-          {title}
+          <span style={{ flex: 1, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+            {typeLabel}
+            {missing && <span style={{ marginLeft: 6, opacity: 0.8 }}>· not in store</span>}
+          </span>
+          <span style={{ opacity: 0.8, fontWeight: 500, textTransform: "none", letterSpacing: 0 }}>{nodeId}</span>
+          <button
+            type="button"
+            {...stop}
+            onClick={(e) => {
+              e.stopPropagation();
+              if (nodeId) openNode(nodeId);
+            }}
+            title="Open in the side panel"
+            style={{
+              border: "1px solid rgba(255,255,255,0.6)",
+              background: "rgba(255,255,255,0.15)",
+              color: "#fff",
+              borderRadius: 5,
+              fontSize: 11,
+              padding: "1px 7px",
+              cursor: "pointer",
+              textTransform: "none",
+              letterSpacing: 0,
+            }}
+          >
+            Open
+          </button>
         </div>
-      )}
+
+        {!compact && (
+          <div
+            ref={bodyRef}
+            style={{
+              flex: autoHeight ? "none" : "1 1 0",
+              minHeight: 0,
+              overflow: "hidden",
+              padding: "8px 10px 6px",
+              fontSize,
+              lineHeight: 1.35,
+              overflowWrap: "anywhere",
+              ...(overflowing && !autoHeight
+                ? { maskImage: "linear-gradient(to bottom, #000 calc(100% - 1.6em), transparent)" }
+                : {}),
+            }}
+          >
+            {text}
+          </div>
+        )}
+
+        {/* With only the figure open the card is auto-height, so the full text already shows. */}
+        {!compact && ((overflowing && !autoHeight) || expanded) && (
+          <div style={{ display: "flex", justifyContent: "flex-end", padding: "0 10px 6px", flexShrink: 0 }}>
+            <button type="button" {...stop} onClick={toggleExpanded} style={{ ...btnStyle("#6b7280"), border: "none", textDecoration: "underline", padding: 0 }}>
+              {expanded ? "Hide" : "Show more"}
+            </button>
+          </div>
+        )}
+
+        {isEvd && !compact && (
+          <div
+            style={{
+              display: "flex",
+              alignItems: "center",
+              gap: 6,
+              flexShrink: 0,
+              padding: "4px 10px",
+              borderTop: `1px solid ${color}33`,
+              background: `${color}0d`,
+              color,
+              fontSize: 11,
+            }}
+          >
+            <span style={{ opacity: 0.8 }}>Source</span>
+            {citekey ? (
+              <button
+                type="button"
+                {...stop}
+                onClick={() => source && openNode(source.id)}
+                disabled={!source}
+                title={source ? `Open ${source.id} in the side panel` : "Source not in the node store"}
+                style={{
+                  flex: 1,
+                  minWidth: 0,
+                  border: "none",
+                  background: "none",
+                  padding: 0,
+                  color,
+                  fontSize: 11,
+                  textAlign: "left",
+                  textDecoration: source ? "underline" : "none",
+                  textUnderlineOffset: 2,
+                  cursor: source ? "pointer" : "default",
+                  overflow: "hidden",
+                  textOverflow: "ellipsis",
+                  whiteSpace: "nowrap",
+                }}
+              >
+                @{citekey}
+              </button>
+            ) : (
+              <span style={{ flex: 1, opacity: 0.6 }}>unknown</span>
+            )}
+            <button
+              type="button"
+              {...stop}
+              onClick={figures.length ? toggleFigure : undefined}
+              aria-disabled={!figures.length}
+              title={figures.length ? (showFigure ? "Hide the snapshot" : "Show the grounding snapshot from the paper") : "No snapshot available"}
+              style={{ ...btnStyle(color), ...(figures.length ? {} : { opacity: 0.4, cursor: "not-allowed" }) }}
+            >
+              {showFigure && figures.length ? "▾" : "▸"} {figures.length ? KIND_LABEL[figures[0].kind] : "Snapshot"}
+            </button>
+          </div>
+        )}
+
+        {figure && (
+          <div style={{ borderTop: "1px solid #e5e1d8", background: "#fafaf8", padding: 6, flexShrink: 0 }}>
+            {/* eslint-disable-next-line @next/next/no-img-element -- remote image from the source site, sized by the card */}
+            <img
+              src={figure.url}
+              alt={figure.caption ?? figure.label}
+              draggable={false}
+              {...stop}
+              onClick={() => setZoomed(figure)}
+              title="Click to enlarge"
+              style={{ display: "block", width: "100%", border: "1px solid #e5e1d8", borderRadius: 4, background: "#fff", cursor: "zoom-in" }}
+            />
+            <div style={{ display: "flex", gap: 8, alignItems: "baseline", marginTop: 4, fontSize: 11, color: "#6b7280" }}>
+              <span style={{ flex: 1 }}>{figure.label.replace(/^./, (c) => c.toUpperCase())} · click to enlarge</span>
+              {figures.length > 1 && (
+                <button
+                  type="button"
+                  {...stop}
+                  onClick={() => update({ figureIndex: (figureIndex + 1) % figures.length })}
+                  style={{ ...btnStyle("#6b7280") }}
+                >
+                  Next ({(figureIndex % figures.length) + 1}/{figures.length})
+                </button>
+              )}
+            </div>
+          </div>
+        )}
+      </div>
+      {zoomed && <Lightbox image={zoomed} onClose={() => setZoomed(null)} />}
     </HTMLContainer>
+  );
+}
+
+/** Full-size view of a grounding image, outside the canvas transform so it is readable at any zoom. */
+function Lightbox({ image, onClose }: { image: GroundingImage; onClose: () => void }) {
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [onClose]);
+  return createPortal(
+    <div
+      onClick={onClose}
+      onPointerDown={stopEventPropagation}
+      onWheel={(e) => e.stopPropagation()}
+      style={{ position: "fixed", inset: 0, zIndex: 1000, background: "rgba(0,0,0,0.55)", display: "flex", alignItems: "center", justifyContent: "center", padding: 24 }}
+    >
+      <figure
+        onClick={(e) => e.stopPropagation()}
+        style={{ margin: 0, maxWidth: "min(1200px, 100%)", maxHeight: "100%", overflow: "auto", background: "#fff", borderRadius: 10, padding: 12, boxShadow: "0 10px 30px rgba(0,0,0,0.3)" }}
+      >
+        {/* eslint-disable-next-line @next/next/no-img-element -- remote image from the source site */}
+        <img src={image.url} alt={image.caption ?? image.label} style={{ display: "block", maxWidth: "100%", height: "auto" }} />
+        <figcaption style={{ marginTop: 8, fontSize: 13, color: "#4b5563", display: "flex", gap: 12, alignItems: "baseline" }}>
+          <span style={{ flex: 1 }}>{image.caption ?? image.label}</span>
+          <button type="button" onClick={onClose} style={{ border: "1px solid #e5e1d8", background: "#fff", borderRadius: 6, padding: "2px 8px", cursor: "pointer" }}>
+            Close
+          </button>
+        </figcaption>
+      </figure>
+    </div>,
+    document.body,
   );
 }

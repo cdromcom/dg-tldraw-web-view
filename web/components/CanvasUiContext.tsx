@@ -2,13 +2,27 @@
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
 
+export type PanelTab = "explore" | "node";
+
 interface CanvasUi {
+  /** The node shown in the Node tab (kept when switching to Explore and back). */
   openNodeId: string | null;
+  /** Show a node in the Node tab and switch to it. */
   openNode: (id: string) => void;
-  closeNode: () => void;
+  tab: PanelTab;
+  setTab: (tab: PanelTab) => void;
+  panelOpen: boolean;
+  setPanelOpen: (open: boolean) => void;
 }
 
-const Ctx = createContext<CanvasUi>({ openNodeId: null, openNode: () => {}, closeNode: () => {} });
+const Ctx = createContext<CanvasUi>({
+  openNodeId: null,
+  openNode: () => {},
+  tab: "explore",
+  setTab: () => {},
+  panelOpen: true,
+  setPanelOpen: () => {},
+});
 
 /**
  * ShapeUtil instances are classes, not components, so they can't read React context.
@@ -19,8 +33,13 @@ export const openNodeFromShapeUtil = (id: string) => registeredOpener?.(id);
 
 export function CanvasUiProvider({ children }: { children: React.ReactNode }) {
   const [openNodeId, setOpenNodeId] = useState<string | null>(null);
-  const openNode = useCallback((id: string) => setOpenNodeId(id), []);
-  const closeNode = useCallback(() => setOpenNodeId(null), []);
+  const [tab, setTab] = useState<PanelTab>("explore");
+  const [panelOpen, setPanelOpen] = useState(true);
+  const openNode = useCallback((id: string) => {
+    setOpenNodeId(id);
+    setTab("node");
+    setPanelOpen(true);
+  }, []);
 
   useEffect(() => {
     registeredOpener = openNode;
@@ -29,7 +48,10 @@ export function CanvasUiProvider({ children }: { children: React.ReactNode }) {
     };
   }, [openNode]);
 
-  const value = useMemo(() => ({ openNodeId, openNode, closeNode }), [openNodeId, openNode, closeNode]);
+  const value = useMemo(
+    () => ({ openNodeId, openNode, tab, setTab, panelOpen, setPanelOpen }),
+    [openNodeId, openNode, tab, panelOpen],
+  );
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }
 

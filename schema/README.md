@@ -43,14 +43,19 @@ the relation palette all come from the file, nothing is hard-coded to Question/C
   the inverse direction. `domain` and `range` may be a single id or a list.
 - **Node instances**: `@type` is the id of a node schema. `content` is markdown. Links
   inside `content` whose href equals another node's `@id` (or its expanded IRI) are turned
-  into in-app links that open that node in the sidebar.
+  into in-app links that open that node in the side panel.
+- **Optional node keys** used by the canvas: `label` (display text on cards and lists; default:
+  the first of `aliases`, else `title`), `aliases` (list of strings), and `grounding` (list of
+  `{ kind: "quote"|"table"|"figure", label, caption, url }` screenshots shown on EVD cards).
+  Tags of the form `task/<slug>` become the Explore tab's task filter; a node's `taskType`
+  extra names the task.
 - **Relation instances**: `predicate`, `source`, `destination` are node or relation ids.
   `@id` is optional (the plugin export omits it); the importer derives a stable one.
 - **Ids**: the importer uses the last path segment of a node IRI as its short id when
   that is unique within the file (`pages:CLM-001` becomes `CLM-001`), otherwise the full IRI.
 - **Compatibility**: the Roam plugin export writes the `dgb:` prefix without a trailing
   `#`. Both spellings are accepted.
-- Unknown keys are preserved under `extras` and shown in the sidebar's metadata section.
+- Unknown keys are preserved under `extras` and shown in the side panel's metadata section.
 
 ## Producers
 

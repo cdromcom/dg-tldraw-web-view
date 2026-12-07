@@ -55,24 +55,53 @@ export function linkedNodes(index: GraphIndex, nodeId: string): { label: string;
 
 const tokenize = (s: string) => s.toLowerCase().split(/[^a-z0-9%.@-]+/).filter(Boolean);
 
-/** Cheap ranked search over titles; good enough for a few thousand nodes. */
-export function searchNodes(index: GraphIndex, query: string, typeFilter: string | null, limit = 30): GraphNode[] {
-  const q = query.trim().toLowerCase();
+export interface NodeFilter {
+  query: string;
+  type: string | null;
+  task: string | null;
+  /** Keep only nodes with an id in this set ("on canvas") or only those without ("not on canvas"). */
+  placed?: { ids: Set<string>; want: boolean } | null;
+}
+
+/** Ranked search over labels, titles, ids, and citekeys, after the type, task, and placement filters. */
+export function searchNodes(index: GraphIndex, f: NodeFilter, limit = 200): { total: number; nodes: GraphNode[] } {
+  const pool = index.data.nodes.filter(
+    (n) =>
+      (!f.type || n.type === f.type) &&
+      (!f.task || n.tasks.includes(f.task)) &&
+      (!f.placed || f.placed.ids.has(n.id) === f.placed.want),
+  );
+  const q = f.query.trim().toLowerCase();
   const terms = tokenize(q);
-  const pool = typeFilter ? index.data.nodes.filter((n) => n.type === typeFilter) : index.data.nodes;
-  if (!terms.length) return pool.slice(0, limit);
+  if (!terms.length) {
+    const sorted = [...pool].sort((a, b) => a.type.localeCompare(b.type) || a.id.localeCompare(b.id, undefined, { numeric: true }));
+    return { total: sorted.length, nodes: sorted.slice(0, limit) };
+  }
   const scored: { n: GraphNode; s: number }[] = [];
   for (const n of pool) {
+    const label = n.label.toLowerCase();
     const title = n.title.toLowerCase();
     const id = n.id.toLowerCase();
+    const citekey = String(n.extras.citekey ?? "").toLowerCase();
     let s = 0;
-    if (title.includes(q) || id.includes(q)) s += 10;
+    if (label.includes(q) || title.includes(q) || id === q) s += 10;
     for (const t of terms) {
-      if (title.includes(t)) s += 2;
-      else if (id.includes(t)) s += 1;
+      const bare = t.replace(/^@/, "");
+      if (label.includes(t) || title.includes(t)) s += 2;
+      else if (id.includes(t) || (citekey && citekey.includes(bare))) s += 1.5;
       else if (n.tags.some((tag) => tag.toLowerCase().includes(t))) s += 0.5;
     }
     if (s > 0) scored.push({ n, s });
   }
-  return scored.sort((a, b) => b.s - a.s || a.n.title.localeCompare(b.n.title)).slice(0, limit).map((x) => x.n);
+  scored.sort((a, b) => b.s - a.s || a.n.label.localeCompare(b.n.label));
+  return { total: scored.length, nodes: scored.slice(0, limit).map((x) => x.n) };
+}
+
+/** The SRC a node was derived from (EVD → SRC), if the graph records it. */
+export function sourceOf(index: GraphIndex, nodeId: string): GraphNode | undefined {
+  for (const r of index.outgoing.get(nodeId) ?? []) {
+    const n = index.nodesById.get(r.destination);
+    if (n?.type === "SRC") return n;
+  }
+  return undefined;
 }

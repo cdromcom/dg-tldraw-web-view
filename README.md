@@ -4,7 +4,7 @@ A standalone web app that puts a **discourse graph on a real-time collaborative 
 canvas**. It is the web analog of the canvas in the Roam
 [Discourse Graph plugin](https://github.com/DiscourseGraphs/discourse-graph/tree/main/apps/roam/src/components/canvas),
 without Roam: nodes are **imported** as JSON-LD, anyone with the canvas link can place them,
-annotate around them with tldraw's normal tools, and open any node in a sidebar to read it.
+annotate around them with tldraw's normal tools, and open any node in a side panel to read it.
 Canvas state persists on the sync server. Nothing writes back to the source graph.
 
 ```
@@ -13,7 +13,7 @@ JSON-LD export  ──import──▶  web/public/graph.json (node store, read-o
                                      ▼
    Next.js app (web/)  ◀──websocket──▶  Cloudflare Worker (sync-worker/): one Durable
    tldraw canvas + custom              Object per canvas, room state in SQLite,
-   discourse-node shape + sidebar      images in R2
+   discourse-node shape + side panel  images in R2
 ```
 
 ## Layout
@@ -21,15 +21,16 @@ JSON-LD export  ──import──▶  web/public/graph.json (node store, read-o
 | Path | What |
 |---|---|
 | `web/` | Next.js 16 app. `/` picks a canvas, `/c/<room>` is a canvas. tldraw 5.x. |
-| `web/components/DiscourseNodeShapeUtil.tsx` | The custom shape: a card showing type, id, title; double-click or "Open" shows the node in the sidebar. |
-| `web/components/NodeSidebar.tsx` | Renders the node's markdown, metadata, and linked nodes (with "place on canvas"). |
-| `web/components/NodePalette.tsx` | Search box in tldraw's top panel to find and place nodes. Press `/`. |
+| `web/components/DiscourseNodeShapeUtil.tsx` | The custom shape: a card showing the node's label (first alias), with Show more/Hide. EVD cards add a source strip (citekey opens the source) and a toggle for the grounding table, figure, or quote snapshot. |
+| `web/components/SidePanel.tsx` | The always-present right panel with two tabs, Explore and Node, and an "i" button (instructions placeholder). |
+| `web/components/ExplorePane.tsx` | Explore tab: search (press `/`), filter by type, task (`task/*` tags), and on/not on canvas; drag rows onto the canvas or press `+`. |
+| `web/components/NodePane.tsx` | Node tab: the node's markdown, metadata, and linked nodes, with "on canvas" counts that jump to the cards. |
 | `shared/` | Shape props and migrations shared by client and server, plus the node store types. |
 | `sync-worker/` | tldraw sync backend for Cloudflare. See its README for setup. |
 | `schema/` | The JSON-LD import format and context. |
 | `tools/export-lives.mjs` | Exports the Living Evidence Synthesis vault build to JSON-LD. |
 | `tools/import-jsonld.mjs` | Builds the node store from one or more JSON-LD files. |
-| `data/lives.jsonld` | Sample export: the LIVES graph (232 nodes, 784 relations). |
+| `data/lives.jsonld` | Sample export: the LIVES graph (913 nodes, 2759 relations, 9 tasks). |
 
 ## Run it locally
 
@@ -69,7 +70,10 @@ plain name avoids a Vercel dashboard warning about public prefixes).
 
 1. Produce JSON-LD in the format described in [`schema/README.md`](./schema/README.md).
    The Roam plugin's "JSON-LD (Experimental)" export works as-is. For an Obsidian vault
-   built with the LIVES pipeline: `npm run export:lives -- path/to/graph-data.generated.json`.
+   built with the LIVES pipeline:
+   `npm run export:lives -- path/to/lib/graph-data.generated.json --vault path/to/vault/sysrev/dgraph`.
+   `--vault` reads each note's `aliases` and `taskType`, which the build JSON drops; without it,
+   cards show short titles.
 2. `npm run import -- data/your-graph.jsonld` writes `web/public/graph.json`.
 3. Redeploy the web app. Existing canvases keep working: shapes reference nodes by id and
    refresh title and color from the new store.
@@ -77,7 +81,12 @@ plain name avoids a Vercel dashboard warning about public prefixes).
 ## Status
 
 Milestone 1 (this repo): canvas route with live sync, discourse-node shape fed by an
-import of the LIVES vault, sidebar, search palette, local fallback. Not yet done:
+import of the LIVES vault, sidebar, search palette, local fallback.
+
+Milestone 2 (`notes/2026-12-06-aliases-evd-strip-panel-tabs.md`): alias text on cards, EVD
+source strip and grounding snapshots, tabbed side panel with task filter, drag to canvas, and
+"on canvas" counts with jump. The shape gained props (with a migration), so **deploy the sync
+worker again** along with the web app. Not yet done:
 
 - **Relation arrows** as a typed binding (the plugin's `DiscourseRelationShape`). Plain
   tldraw arrows work today; typed relations with labels from the schema are next.
