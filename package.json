@@ -14,6 +14,7 @@
     "worker:dev": "npm run dev -w sync-worker",
     "worker:deploy": "npm run deploy -w sync-worker",
     "export:lives": "node tools/export-lives.mjs",
+    "export:quality": "node tools/export-quality.mjs",
     "import": "node tools/import-jsonld.mjs"
   }
 }
