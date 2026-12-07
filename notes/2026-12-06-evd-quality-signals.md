@@ -1,6 +1,6 @@
 # EVD quality signals and collapsed appraisal tables
 
-Status: **exploring** (branch `features/evd-quality-signals`). Request 2 is built; request 1 is spec only.
+Status: **building** (branch `features/evd-quality-signals`, issue #14). Request 2 is built; request 1 is built on the real LIVES data.
 
 ## The request
 
@@ -109,6 +109,13 @@ Show the data behind the LIVES interactions (rater quotes, page crops, verifier 
 - **Screenshots:** loaded from LIVES \`/quality-signals/\` (CORS \`*\`).
 - **Rows:** ported from LIVES \`components/TopBadges.tsx\`.
 - **Output:** a separate, lazily loaded \`web/public/quality.json\`.
+
+## Decisions (JC, 2026-12-06)
+
+- Keep the card strip; the Quality toggle is **shared** (shape prop `showQuality`, migration 2).
+- Keep the low-variance signals: they still work as overall signals.
+- Add Explore filters: TRIPOD ≥ moderate, Open data, Open code, No high-risk validity, Human-written. They apply to EVDs and sources only. Every node type carries its paper's tags, but a claim or question can draw on several papers.
+- Labels, values and colours follow the LIVES node page (\`components/TopBadges.tsx\`), so the board matches what the LIVES maintainer sees.
 
 ## Open questions
 
