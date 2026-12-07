@@ -53,6 +53,8 @@ Open the same `/c/<room>` link in two browsers.
 
 1. **Sync worker (Cloudflare).** Follow `sync-worker/README.md`: `wrangler login`, enable R2 in the
    dashboard, create the two buckets, `npm run worker:deploy`. Note the printed worker URL.
+   The Workers free plan is enough for a few people; a group session needs Workers Paid
+   ($5 a month). See [Capacity and cost](./sync-worker/README.md#capacity-and-cost).
 2. **Web app (Vercel).** Import the repo, set **Root Directory** to `web`, and add two environment
    variables: `NEXT_PUBLIC_SYNC_URL` (the worker URL) and `TLDRAW_LICENSE_KEY`
    (see below). Both are build-time, so changing them needs a redeploy.
