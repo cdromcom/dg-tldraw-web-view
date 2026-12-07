@@ -12,6 +12,7 @@ import {
   discourseNodeShapeProps,
   type DiscourseNodeShape,
 } from "@dg/shared";
+import { readQuality, prettyRaw, LEVEL_COLOR, type Level, type Quality, type SignalValue } from "@/lib/quality";
 import { sourceOf } from "@/lib/graph";
 import { useGraph } from "./GraphProvider";
 import { openNodeFromShapeUtil, useCanvasUi } from "./CanvasUiContext";
@@ -100,7 +101,10 @@ function DiscourseNodeCard({ shape }: { shape: DiscourseNodeShape }) {
     [node],
   );
   const figure = showFigure && figures.length ? figures[figureIndex % figures.length] : null;
-  const autoHeight = expanded || Boolean(figure);
+  const quality = useMemo(() => (isEvd ? readQuality(node) : null), [isEvd, node]);
+  // PROTOTYPE: local, not synced. The real version would be a shape prop like showFigure.
+  const [showQuality, setShowQuality] = useState(false);
+  const autoHeight = expanded || Boolean(figure) || showQuality;
   const compact = !autoHeight && h < 80;
 
   // Auto-height: while expanded or showing a figure, the card follows its content. The client that
@@ -134,7 +138,7 @@ function DiscourseNodeCard({ shape }: { shape: DiscourseNodeShape }) {
     ro.observe(el);
     if (bodyRef.current) ro.observe(bodyRef.current);
     return () => ro.disconnect();
-  }, [autoHeight, editor, shape.id, text, w, figure?.url]);
+  }, [autoHeight, editor, shape.id, text, w, figure?.url, showQuality]);
 
   const update = (props: Partial<DiscourseNodeShape["props"]>) => {
     fitHere.current = true;
@@ -144,7 +148,12 @@ function DiscourseNodeCard({ shape }: { shape: DiscourseNodeShape }) {
   const toggleExpanded = () =>
     update(expanded ? { expanded: false, ...(showFigure ? {} : { h: collapsedH() }) } : { expanded: true });
   const toggleFigure = () =>
-    update(showFigure ? { showFigure: false, ...(expanded ? {} : { h: collapsedH() }) } : { showFigure: true });
+    update(showFigure ? { showFigure: false, ...(expanded || showQuality ? {} : { h: collapsedH() }) } : { showFigure: true });
+  const toggleQuality = () => {
+    fitHere.current = true;
+    if (showQuality && !expanded && !showFigure) update({ h: collapsedH() });
+    setShowQuality(!showQuality);
+  };
 
   const stop = {
     onPointerDown: stopEventPropagation,
@@ -302,6 +311,11 @@ function DiscourseNodeCard({ shape }: { shape: DiscourseNodeShape }) {
           </div>
         )}
 
+        {quality && !compact && (
+          <QualityStrip quality={quality} open={showQuality} onToggle={toggleQuality} stop={stop} />
+        )}
+        {quality && showQuality && <QualityGrid quality={quality} />}
+
         {figure && (
           <div style={{ borderTop: "1px solid #e5e1d8", background: "#fafaf8", padding: 6, flexShrink: 0 }}>
             {/* eslint-disable-next-line @next/next/no-img-element -- remote image from the source site, sized by the card */}
@@ -332,6 +346,81 @@ function DiscourseNodeCard({ shape }: { shape: DiscourseNodeShape }) {
       </div>
       {zoomed && <Lightbox image={zoomed} onClose={() => setZoomed(null)} />}
     </HTMLContainer>
+  );
+}
+
+function Dot({ level, size = 8 }: { level: Level; size?: number }) {
+  return (
+    <span
+      style={{ display: "inline-block", width: size, height: size, borderRadius: "50%", background: LEVEL_COLOR[level], flexShrink: 0 }}
+    />
+  );
+}
+
+const tip = (v: SignalValue) => `${v.def.label}: ${prettyRaw(v.raw)}`;
+
+/** PROTOTYPE: headline signals (TRIPOD, Open data, AI check) and the Quality toggle. */
+function QualityStrip({
+  quality,
+  open,
+  onToggle,
+  stop,
+}: {
+  quality: Quality;
+  open: boolean;
+  onToggle: () => void;
+  stop: Record<string, (e: React.PointerEvent | React.MouseEvent) => void>;
+}) {
+  const ink = "#4b5563";
+  const item = (v: SignalValue, label: React.ReactNode) => (
+    <span title={tip(v)} style={{ display: "inline-flex", alignItems: "center", gap: 4, whiteSpace: "nowrap" }}>
+      {label}
+      <Dot level={v.level} />
+    </span>
+  );
+  return (
+    <div
+      style={{
+        display: "flex",
+        alignItems: "center",
+        gap: 10,
+        flexShrink: 0,
+        padding: "4px 10px",
+        borderTop: "1px solid #e5e1d8",
+        background: "#fafaf8",
+        color: ink,
+        fontSize: 11,
+      }}
+    >
+      {item(quality.tripod, <>TRIPOD {quality.tripodPct != null ? `${quality.tripodPct}%` : ""}</>)}
+      {item(quality.openData, "Open data")}
+      {item(quality.aiCheck, "AI check")}
+      <span style={{ flex: 1 }} />
+      <button type="button" {...stop} onClick={onToggle} title={open ? "Hide quality signals" : "Show quality signals"} style={btnStyle(ink)}>
+        {open ? "▾" : "▸"} Quality
+      </button>
+    </div>
+  );
+}
+
+/** PROTOTYPE: all signals as dots, grouped Validity / Design / Analysis. */
+function QualityGrid({ quality }: { quality: Quality }) {
+  return (
+    <div style={{ borderTop: "1px solid #e5e1d8", background: "#fafaf8", padding: "4px 10px 8px", fontSize: 11, color: "#374151", flexShrink: 0 }}>
+      {quality.groups.map((g) => (
+        <div key={g.group} style={{ display: "flex", gap: 8, alignItems: "baseline", marginTop: 4 }}>
+          <span style={{ width: 52, flexShrink: 0, color: "#6b7280", fontWeight: 600 }}>{g.group}</span>
+          <span style={{ display: "flex", flexWrap: "wrap", gap: "2px 10px" }}>
+            {g.values.map((v) => (
+              <span key={v.def.key} title={tip(v)} style={{ display: "inline-flex", alignItems: "center", gap: 4, whiteSpace: "nowrap" }}>
+                <Dot level={v.level} size={7} />
+                {v.def.short}
+              </span>
+            ))}
+          </span>
+        </div>
+      ))}
+    </div>
   );
 }
 

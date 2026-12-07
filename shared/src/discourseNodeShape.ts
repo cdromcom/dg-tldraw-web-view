@@ -84,5 +84,5 @@ export const DEFAULT_NODE_SHAPE_SIZE = { w: 280, h: 120 };
 
 /** Default (collapsed) card size per node type. EVD cards carry long text plus a source strip. */
 export function defaultNodeShapeSize(nodeType: string): { w: number; h: number } {
-  return nodeType === "EVD" ? { w: 320, h: 168 } : DEFAULT_NODE_SHAPE_SIZE;
+  return nodeType === "EVD" ? { w: 320, h: 192 } : DEFAULT_NODE_SHAPE_SIZE;
 }
