@@ -63,7 +63,45 @@ function LocalCanvas({ roomId, onMount }: { roomId: string } & MountProps) {
   return <Editor persistenceKey={`dg-canvas-${roomId}`} onMount={onMount} />;
 }
 
+type Theme = "light" | "dark";
+
+/**
+ * Sites allowed to set the board's theme by message: the LIVES site, its Vercel previews, and a local
+ * dev server. The message only switches light or dark, but anything else is ignored.
+ */
+const THEME_ORIGIN = /^https:\/\/living-evidence-synthesis(?:-[a-z0-9-]+)?\.vercel\.app$|^http:\/\/localhost(?::\d+)?$/;
+
+function initialTheme(): Theme {
+  if (typeof window === "undefined") return "light";
+  return new URLSearchParams(window.location.search).get("theme") === "dark" ? "dark" : "light";
+}
+
+/**
+ * The board follows the theme of the site that embeds it (LIVES design review, 2026-12-20): `?theme=dark`
+ * on load, then a `{ type: "lives:theme", theme }` message whenever the reader switches. Without either
+ * the board stays light, as before. The theme sets tldraw's colour scheme and `data-theme` on <html>,
+ * which switches the panel and card colours in globals.css.
+ */
+function useEmbedTheme(editor: TldrawEditor | null) {
+  const [theme, setTheme] = useState<Theme>(initialTheme);
+  useEffect(() => {
+    const onMessage = (e: MessageEvent) => {
+      if (!THEME_ORIGIN.test(e.origin)) return;
+      const d = e.data as { type?: unknown; theme?: unknown } | null;
+      if (d && d.type === "lives:theme" && (d.theme === "dark" || d.theme === "light")) setTheme(d.theme);
+    };
+    window.addEventListener("message", onMessage);
+    return () => window.removeEventListener("message", onMessage);
+  }, []);
+  useEffect(() => {
+    document.documentElement.setAttribute("data-theme", theme);
+    editor?.user.updateUserPreferences({ colorScheme: theme });
+  }, [theme, editor]);
+}
+
 function Editor({ onMount, ...props }: { store?: TLStoreWithStatus; persistenceKey?: string } & MountProps) {
+  const [editor, setEditor] = useState<TldrawEditor | null>(null);
+  useEmbedTheme(editor);
   return (
     <Tldraw
       {...props}
@@ -71,7 +109,8 @@ function Editor({ onMount, ...props }: { store?: TLStoreWithStatus; persistenceK
       shapeUtils={customShapeUtils}
       options={{ maxPages: 1 }}
       onMount={(editor) => {
-        editor.user.updateUserPreferences({ colorScheme: "light" });
+        editor.user.updateUserPreferences({ colorScheme: initialTheme() });
+        setEditor(editor);
         onMount(editor);
       }}
     />

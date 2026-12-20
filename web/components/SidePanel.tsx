@@ -50,7 +50,7 @@ export function SidePanel({ editor }: { editor: Editor | null }) {
         <button
           type="button"
           onClick={() => setPanelOpen(true)}
-          className="rounded px-2 py-1 text-sm text-[var(--dg-muted)] hover:bg-white"
+          className="rounded px-2 py-1 text-sm text-[var(--dg-muted)] hover:bg-[var(--dg-card)]"
           aria-label="Open the side panel"
           title="Open the side panel"
         >
@@ -82,7 +82,7 @@ export function SidePanel({ editor }: { editor: Editor | null }) {
           <button
             type="button"
             onClick={() => setInfoOpen(true)}
-            className="flex h-6 w-6 items-center justify-center rounded-full border border-[var(--dg-line)] bg-white font-serif text-xs italic text-[var(--dg-muted)] hover:text-[var(--dg-ink)]"
+            className="flex h-6 w-6 items-center justify-center rounded-full border border-[var(--dg-line)] bg-[var(--dg-card)] font-serif text-xs italic text-[var(--dg-muted)] hover:text-[var(--dg-ink)]"
             aria-label="How to use this board"
             title="How to use this board"
           >
@@ -91,7 +91,7 @@ export function SidePanel({ editor }: { editor: Editor | null }) {
           <button
             type="button"
             onClick={() => setPanelOpen(false)}
-            className="rounded px-2 py-0.5 text-sm text-[var(--dg-muted)] hover:bg-white"
+            className="rounded px-2 py-0.5 text-sm text-[var(--dg-muted)] hover:bg-[var(--dg-card)]"
             aria-label="Collapse the side panel"
             title="Collapse the side panel"
           >
@@ -128,7 +128,7 @@ function InfoModal({ onClose }: { onClose: () => void }) {
         role="dialog"
         aria-modal="true"
         aria-labelledby="dg-info-title"
-        className="w-full max-w-md rounded-xl border border-[var(--dg-line)] bg-white p-5 shadow-xl"
+        className="w-full max-w-md rounded-xl border border-[var(--dg-line)] bg-[var(--dg-card)] p-5 shadow-xl"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-start justify-between gap-4">

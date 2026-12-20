@@ -60,7 +60,7 @@ export const ExplorePane = forwardRef<HTMLInputElement, {
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       <div className="space-y-2 border-b border-[var(--dg-line)] px-4 pb-3 pt-3">
-        <div className="flex items-center gap-1 rounded-lg border border-[var(--dg-line)] bg-white px-2 focus-within:border-[var(--dg-accent)]">
+        <div className="flex items-center gap-1 rounded-lg border border-[var(--dg-line)] bg-[var(--dg-card)] px-2 focus-within:border-[var(--dg-accent)]">
           <span className="text-[var(--dg-muted)]" aria-hidden>
             ⌕
           </span>
@@ -95,7 +95,7 @@ export const ExplorePane = forwardRef<HTMLInputElement, {
             <select
               value={task ?? ""}
               onChange={(e) => setTask(e.target.value || null)}
-              className="min-w-0 flex-1 rounded-md border border-[var(--dg-line)] bg-white px-1.5 py-1 text-xs"
+              className="min-w-0 flex-1 rounded-md border border-[var(--dg-line)] bg-[var(--dg-card)] px-1.5 py-1 text-xs"
             >
               <option value="">All tasks</option>
               {(index.data.tasks ?? []).map((t) => (
@@ -105,7 +105,7 @@ export const ExplorePane = forwardRef<HTMLInputElement, {
               ))}
             </select>
           </label>
-          <div className="flex overflow-hidden rounded-md border border-[var(--dg-line)] bg-white" role="radiogroup" aria-label="Placement">
+          <div className="flex overflow-hidden rounded-md border border-[var(--dg-line)] bg-[var(--dg-card)]" role="radiogroup" aria-label="Placement">
             {([
               ["all", "All"],
               ["on", "On canvas"],
@@ -137,7 +137,7 @@ export const ExplorePane = forwardRef<HTMLInputElement, {
                 title={f.title}
                 onClick={() => setQf(on ? qf.filter((x) => x !== f.id) : [...qf, f.id])}
                 className={`rounded-full border px-2 py-0.5 text-[11px] ${
-                  on ? "border-[var(--dg-ink)] bg-[var(--dg-ink)] text-white" : "border-[var(--dg-line)] bg-white text-[var(--dg-muted)] hover:text-[var(--dg-ink)]"
+                  on ? "border-[var(--dg-ink)] bg-[var(--dg-ink)] text-white" : "border-[var(--dg-line)] bg-[var(--dg-card)] text-[var(--dg-muted)] hover:text-[var(--dg-ink)]"
                 }`}
               >
                 {on ? "✓ " : ""}
@@ -179,7 +179,7 @@ export const ExplorePane = forwardRef<HTMLInputElement, {
             <li
               key={n.id}
               onPointerDown={(e) => drag.onPointerDown(e, n, t?.color ?? "#374151")}
-              className="flex cursor-grab items-start gap-2 rounded-md border border-[var(--dg-line)] bg-white px-2 py-1.5 hover:border-[#cfcabd] active:cursor-grabbing"
+              className="flex cursor-grab items-start gap-2 rounded-md border border-[var(--dg-line)] bg-[var(--dg-card)] px-2 py-1.5 hover:border-[var(--dg-line-strong)] active:cursor-grabbing"
               title="Drag onto the canvas, or click to read"
             >
               <TypePill label={t?.prefix ?? n.type} color={t?.color ?? "#374151"} small />
@@ -300,7 +300,7 @@ function DragGhost({ state }: { state: Ghost | null }) {
   if (!state) return null;
   return (
     <div
-      className="pointer-events-none fixed z-[1000] w-56 rounded-lg border-2 bg-white text-xs shadow-lg"
+      className="pointer-events-none fixed z-[1000] w-56 rounded-lg border-2 bg-[var(--dg-card)] text-xs shadow-lg"
       style={{
         left: state.x - 112,
         top: state.y - 18,
