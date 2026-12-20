@@ -35,11 +35,13 @@ const baseContext = JSON.parse(fs.readFileSync(path.join(here, "..", "schema", "
 
 // --- node types -----------------------------------------------------------
 const TYPE_META = {
-  QUE: { label: "Question", base: "dg:Question", color: "#856404" },
-  CLM: { label: "Claim", base: "dg:Claim", color: "#166534" },
-  EVD: { label: "Evidence", base: "dg:Evidence", color: "#c0392b" },
-  CVT: { label: "Caveat", base: null, color: "#b45309" },
-  SRC: { label: "Source", base: "dg:Source", color: "#1e3a8a" },
+  // The LIVES site's Okabe-Ito type colours (the darker -fg steps, readable on white and on the
+  // dark canvas), so a type has one colour on the site and the board (LIVES design review, 2026-12-20).
+  QUE: { label: "Question", base: "dg:Question", color: "#8b6000" },
+  CLM: { label: "Claim", base: "dg:Claim", color: "#007757" },
+  EVD: { label: "Evidence", base: "dg:Evidence", color: "#ab4c01" },
+  CVT: { label: "Caveat", base: null, color: "#915676" },
+  SRC: { label: "Source", base: "dg:Source", color: "#006dab" },
   EP: { label: "Evidence Pattern", base: null, color: "#7f1d1d" },
 };
 const TYPE_DESCRIPTION = {
